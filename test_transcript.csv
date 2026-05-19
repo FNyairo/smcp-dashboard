@@ -1,0 +1,6 @@
+speaker,timestamp,utterance
+PILOT,00:01,"Going to berth 4, okay?"
+VTS,00:02,"THIS IS Tallinn VTS. REQUEST your ETA."
+PILOT,00:03,"INTEND TO arrive at fourteen hundred hours."
+VTS,00:04,"OVER AND OUT."
+CAPTAIN,00:05,"THIS IS MV Arctic Voyager. WILL proceed to anchorage. ETA one five zero zero."

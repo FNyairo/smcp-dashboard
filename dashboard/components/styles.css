@@ -458,3 +458,68 @@ section[data-testid="stSidebar"] > div:first-child {
     padding: 2px 7px;
     white-space: nowrap;
 }
+
+/* ═══════════════════════════════════════════════════════════════════════
+   MOBILE / RESPONSIVE  —  screens narrower than 768 px
+   On small screens the sidebar becomes a dismissible drawer:
+   • The collapse/expand button is restored so the user can toggle it
+   • Width lock is removed so it doesn't cover the content
+   • Main content fills the full screen when sidebar is closed
+   ═══════════════════════════════════════════════════════════════════════ */
+@media (max-width: 768px) {
+
+    /* Restore the sidebar toggle button on mobile */
+    [data-testid="collapsedControl"],
+    [data-testid="stSidebarCollapsedControl"],
+    button[kind="header"][aria-label*="sidebar"],
+    button[kind="header"][aria-label*="Sidebar"] {
+        display: flex !important;
+        align-items: center;
+        justify-content: center;
+    }
+
+    /* Remove the width lock — let Streamlit manage drawer width */
+    section[data-testid="stSidebar"],
+    section[data-testid="stSidebar"] > div:first-child {
+        min-width: unset !important;
+        width: auto !important;
+        transform: unset !important;
+    }
+
+    /* Make main content use the full viewport when sidebar is hidden */
+    section.main, .main .block-container {
+        width: 100% !important;
+        max-width: 100% !important;
+        padding-left: 8px !important;
+        padding-right: 8px !important;
+    }
+
+    /* Slightly tighter padding on cards & section headers on mobile */
+    .page-section-header,
+    .content-card {
+        margin-left: 8px !important;
+        margin-right: 8px !important;
+    }
+
+    /* Home page nav cards — stack to single column on mobile */
+    div[data-testid="column"] {
+        min-width: 100% !important;
+    }
+
+    /* KPI cards — allow wrapping on narrow screens */
+    .kpi-card {
+        min-width: 100px !important;
+        flex: 1 1 40% !important;
+    }
+}
+
+/* Phones (portrait) — even tighter */
+@media (max-width: 480px) {
+    .page-section-header {
+        padding: 16px 12px !important;
+    }
+    .kpi-card {
+        min-width: 80px !important;
+        flex: 1 1 45% !important;
+    }
+}

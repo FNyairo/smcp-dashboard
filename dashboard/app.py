@@ -620,6 +620,7 @@ NAV_ITEMS = {
     "Compliance Analysis":      "✅",
     "Analytics":                "📈",
     "Training Recommendations": "🎓",
+    "Practice Mode":            "🎙️",
 }
 
 def render_sidebar():
@@ -1758,6 +1759,331 @@ def main():
     elif page == "Analytics":               page_analytics()
     elif page == "Training Recommendations": page_training_recommendations()
     elif page == "Upload Session":           page_upload_session()
+    elif page == "Practice Mode":            page_practice()
+
+
+# ═════════════════════════════════════════════════════════════════════════════
+# PAGE — PRACTICE MODE
+# ═════════════════════════════════════════════════════════════════════════════
+
+def _save_practice_session(sc, role, role_label, history):
+    """Build a session_data dict from completed practice exchanges and save it."""
+    from analysis.smcp_checker import analyse_utterances as _au
+    import datetime
+
+    utterances_raw = [
+        {"utterance": rec["user_text"],
+         "speaker":   role,
+         "timestamp": f"T{rec['step_n']:02d}"}
+        for rec in history
+    ]
+    if not utterances_raw:
+        st.session_state["_nav_goto"] = "📊  Session Overview"
+        return
+
+    result   = _au(utterances_raw)
+    form_meta = {
+        "operator_id":    "PRACTICE",
+        "vts_centre":     sc["title"],
+        "session_date":   datetime.date.today(),
+        "scenario":       f'{sc["title"]} (Practice)',
+        "language":       "English",
+        "training_phase": "Practice",
+    }
+    fname        = f'practice_{sc["id"]}_{role}.json'
+    session_data = _build_session_data(result, form_meta, fname)
+
+    st.session_state.loaded_session  = session_data
+    session_store.save_session(session_data)
+    st.session_state.session_history = session_store.load_history()
+
+    # Navigate to Session Overview
+    st.session_state["_nav_goto"] = "📊  Session Overview"
+
+    # Reset practice state
+    for _k in ["prac_state","prac_scenario","prac_role","prac_step",
+               "prac_history","prac_user_steps"]:
+        st.session_state.pop(_k, None)
+
+
+def page_practice():
+    """Scripted SMCP practice mode with immediate per-utterance compliance feedback."""
+    from smcp_data.scenarios import SCENARIOS, SCENARIO_MAP
+    from analysis.smcp_checker import analyse_utterances
+
+    # ── Practice-specific session state defaults ──────────────────────────────
+    for _k, _v in {
+        "prac_state":      "setup",
+        "prac_scenario":   None,
+        "prac_role":       "OOW",
+        "prac_step":       0,
+        "prac_history":    [],
+        "prac_user_steps": [],
+    }.items():
+        if _k not in st.session_state:
+            st.session_state[_k] = _v
+
+    html('<div class="page-section-header">'
+         '<div class="section-heading">🎙️ Practice Mode</div>'
+         '<div class="section-subtext">Simulate a live VHF exchange and get instant '
+         'SMCP compliance feedback on every transmission.</div>'
+         '</div>')
+    st.markdown('<div class="page-container">', unsafe_allow_html=True)
+
+    prac_state = st.session_state.prac_state
+
+    # ══════════════════════════════════════════════════════
+    # A.  SETUP SCREEN
+    # ══════════════════════════════════════════════════════
+    if prac_state == "setup":
+
+        html('<div style="margin:0 36px 14px;">'
+             '<div style="font-size:0.75rem;font-weight:700;color:#94a3b8;'
+             'text-transform:uppercase;letter-spacing:0.8px;">Step 1 — Choose a Scenario</div>'
+             '</div>')
+
+        sc_titles = [s["title"] for s in SCENARIOS]
+        sel_title = st.selectbox("Scenario", sc_titles,
+                                 label_visibility="collapsed", key="prac_sc_sel")
+        sc = SCENARIOS[sc_titles.index(sel_title)]
+
+        html(
+            '<div class="content-card" style="margin:8px 36px 20px;">'
+            f'<div style="font-size:0.83rem;font-weight:600;color:#26a7df;margin-bottom:6px;">'
+            f'{sc["title"]}</div>'
+            f'<div style="font-size:0.83rem;color:#c8d6e5;line-height:1.7;">'
+            f'{sc["description"]}</div>'
+            f'<div style="margin-top:10px;font-size:0.73rem;color:#7a8fa6;">'
+            f'{len(sc["exchanges"])} scripted exchanges</div>'
+            '</div>'
+        )
+
+        html('<div style="margin:0 36px 12px;">'
+             '<div style="font-size:0.75rem;font-weight:700;color:#94a3b8;'
+             'text-transform:uppercase;letter-spacing:0.8px;">Step 2 — Choose Your Role</div>'
+             '</div>')
+
+        role_labels = [sc["role_oow"], sc["role_vts"]]
+        sel_role_lbl = st.radio("Role", role_labels,
+                                label_visibility="collapsed", key="prac_role_sel")
+        user_role = "OOW" if sel_role_lbl == sc["role_oow"] else "VTS"
+
+        preview_steps = [e for e in sc["exchanges"] if e["speaker"] != user_role]
+        html(
+            f'<div style="margin:8px 36px 24px;font-size:0.8rem;color:#7a8fa6;">'
+            f'You will respond to <b style="color:#e8edf5;">{len(preview_steps)}</b> '
+            f'transmissions as <b style="color:#26a7df;">{sel_role_lbl}</b>.</div>'
+        )
+
+        if st.button("▶  Start Practice", key="prac_start",
+                     type="primary", use_container_width=False):
+            st.session_state.prac_state      = "active"
+            st.session_state.prac_scenario   = sc["id"]
+            st.session_state.prac_role       = user_role
+            st.session_state.prac_step       = 0
+            st.session_state.prac_history    = []
+            st.session_state.prac_user_steps = [
+                e for e in sc["exchanges"] if e["speaker"] != user_role
+            ]
+            st.rerun()
+
+    # ══════════════════════════════════════════════════════
+    # B.  ACTIVE SCREEN
+    # ══════════════════════════════════════════════════════
+    elif prac_state == "active":
+        sc         = SCENARIO_MAP[st.session_state.prac_scenario]
+        role       = st.session_state.prac_role
+        step       = st.session_state.prac_step
+        history    = st.session_state.prac_history
+        user_steps = st.session_state.prac_user_steps
+        total      = len(user_steps)
+        done       = step >= total
+
+        role_label  = sc["role_oow"] if role == "OOW" else sc["role_vts"]
+        other_label = sc["role_vts"] if role == "OOW" else sc["role_oow"]
+
+        # ── Progress bar ──────────────────────────────────────────────────────
+        pct = min(int((step / total) * 100), 100) if total else 100
+        html(
+            '<div style="margin:0 36px 18px;">'
+            f'<div style="display:flex;justify-content:space-between;'
+            f'font-size:0.72rem;color:#7a8fa6;margin-bottom:5px;">'
+            f'<span>Scenario: <b style="color:#e8edf5;">{sc["title"]}</b>'
+            f' &nbsp;·&nbsp; Role: <b style="color:#26a7df;">{role_label}</b></span>'
+            f'<span>{step}/{total} exchanges</span></div>'
+            f'<div style="height:4px;background:rgba(255,255,255,0.08);border-radius:2px;">'
+            f'<div style="height:100%;width:{pct}%;background:#26a7df;border-radius:2px;">'
+            f'</div></div></div>'
+        )
+
+        # ── Completed exchange history ─────────────────────────────────────────
+        if history:
+            html('<div style="margin:0 36px 10px;">'
+                 '<div style="font-size:0.75rem;font-weight:700;color:#94a3b8;'
+                 'text-transform:uppercase;letter-spacing:0.8px;">Exchange History</div>'
+                 '</div>')
+            for rec in history:
+                # Incoming prompt
+                html(
+                    '<div style="margin:0 36px 4px;padding:10px 14px;border-radius:8px;'
+                    'background:rgba(38,167,223,0.06);border-left:3px solid #26a7df;">'
+                    f'<div style="font-size:0.65rem;font-weight:700;color:#26a7df;'
+                    f'text-transform:uppercase;letter-spacing:0.7px;margin-bottom:3px;">'
+                    f'📡 {other_label}</div>'
+                    f'<div style="font-size:0.83rem;color:#c8d6e5;line-height:1.6;">'
+                    f'{rec["prompt"]}</div></div>'
+                )
+                # User response with feedback
+                viols    = rec.get("violations", [])
+                has_crit = any(v["risk"] == "Critical" for v in viols)
+                has_high = any(v["risk"] == "High"     for v in viols)
+                bdr = ("#e74c3c" if has_crit else
+                       "#f39c12" if has_high else
+                       "#2ecc71" if not viols else "#26a7df")
+                def _risk_bg(r):
+                    if r == "Critical": return "#e74c3c"
+                    if r == "High":     return "#f39c12"
+                    return "#26a7df"
+                badges = "".join(
+                    f'<span style="padding:2px 6px;border-radius:10px;font-size:0.63rem;'
+                    f'font-weight:700;color:#fff;margin-left:4px;'
+                    f'background:{_risk_bg(v["risk"])};">'
+                    f'{v["variable_id"]}</span>'
+                    for v in viols
+                )
+                ok_pill = (
+                    '<span style="padding:2px 6px;border-radius:10px;font-size:0.63rem;'
+                    'font-weight:700;color:#fff;background:#2ecc71;margin-left:4px;">✓ OK</span>'
+                    if not viols else ""
+                )
+                viol_detail = "".join(
+                    f'<div style="margin-top:4px;font-size:0.74rem;color:#94a3b8;">'
+                    f'<b style="color:#e8edf5;">{v["variable_id"]}</b>: {v["description"]}</div>'
+                    for v in viols
+                )
+                html(
+                    f'<div style="margin:0 36px 12px;padding:10px 14px;border-radius:8px;'
+                    f'background:rgba(255,255,255,0.03);border-left:3px solid {bdr};">'
+                    f'<div style="font-size:0.65rem;font-weight:700;color:#94a3b8;'
+                    f'text-transform:uppercase;letter-spacing:0.7px;margin-bottom:3px;">'
+                    f'🎤 {role_label} (you){badges}{ok_pill}</div>'
+                    f'<div style="font-size:0.83rem;color:#e8edf5;line-height:1.6;">'
+                    f'{rec["user_text"]}</div>'
+                    f'{viol_detail}</div>'
+                )
+
+        # ── Done: auto-save and navigate ──────────────────────────────────────
+        if done:
+            html(
+                '<div style="margin:0 36px 20px;padding:16px 18px;border-radius:10px;'
+                'background:rgba(46,204,113,0.07);border:1px solid rgba(46,204,113,0.3);">'
+                '<div style="font-size:0.95rem;font-weight:700;color:#2ecc71;margin-bottom:4px;">'
+                '✓ Practice session complete!</div>'
+                '<div style="font-size:0.82rem;color:#c8d6e5;">'
+                'Saving and navigating to Session Overview…</div></div>'
+            )
+            _save_practice_session(sc, role, role_label, history)
+            st.rerun()
+
+        else:
+            # ── Current incoming prompt ───────────────────────────────────────
+            cur = user_steps[step]
+            html(
+                '<div style="margin:0 36px 14px;">'
+                f'<div style="font-size:0.75rem;font-weight:700;color:#94a3b8;'
+                f'text-transform:uppercase;letter-spacing:0.8px;margin-bottom:10px;">'
+                f'Incoming — Exchange {step + 1} of {total}</div>'
+                '<div style="padding:16px 18px;border-radius:10px;'
+                'background:rgba(38,167,223,0.07);border:1px solid rgba(38,167,223,0.28);">'
+                f'<div style="font-size:0.67rem;font-weight:700;color:#26a7df;'
+                f'text-transform:uppercase;letter-spacing:0.7px;margin-bottom:8px;">'
+                f'📡 {other_label}</div>'
+                f'<div style="font-size:0.92rem;color:#e8edf5;line-height:1.7;">'
+                f'{cur["prompt"]}</div>'
+                f'<div style="margin-top:10px;padding:8px 12px;border-radius:6px;'
+                f'background:rgba(255,255,255,0.04);font-size:0.77rem;color:#94a3b8;">'
+                f'💡 <b style="color:#c8d6e5;">Hint:</b> {cur["hint"]}</div>'
+                '</div></div>'
+            )
+
+            # ── Response area ─────────────────────────────────────────────────
+            html('<div style="margin:0 36px 8px;">'
+                 '<div style="font-size:0.75rem;font-weight:700;color:#94a3b8;'
+                 'text-transform:uppercase;letter-spacing:0.8px;">'
+                 f'Your Response — as {role_label}</div></div>')
+
+            # Voice input (graceful fallback if package not installed)
+            stt_result = None
+            try:
+                from streamlit_mic_recorder import speech_to_text as _stt
+                stt_result = _stt(
+                    language="en",
+                    start_prompt="🎤  Speak",
+                    stop_prompt="⏹  Done",
+                    just_once=True,
+                    use_container_width=False,
+                    key=f"stt_{step}",
+                )
+            except ImportError:
+                html(
+                    '<div style="margin:0 36px 6px;font-size:0.75rem;color:#4a6480;">'
+                    '🎤 Voice input: install <code>streamlit-mic-recorder</code> to enable.</div>'
+                )
+
+            # Pre-fill text area if speech result arrived
+            _ta_key = f"prac_ta_{step}"
+            if stt_result and _ta_key not in st.session_state:
+                st.session_state[_ta_key] = stt_result
+
+            user_text = st.text_area(
+                "Transmission",
+                height=90,
+                placeholder="Type your VHF transmission here, or use the 🎤 button above…",
+                label_visibility="collapsed",
+                key=_ta_key,
+            )
+
+            _c1, _c2, _c3 = st.columns([2, 2, 4])
+            with _c1:
+                send_btn = st.button("📤  Send", key=f"prac_send_{step}",
+                                     type="primary", use_container_width=True)
+            with _c2:
+                end_btn = st.button("🏁  End & Analyse", key=f"prac_end_{step}",
+                                    use_container_width=True)
+
+            if send_btn:
+                txt = user_text.strip()
+                if not txt:
+                    st.warning("Please type your transmission before sending.")
+                else:
+                    res   = analyse_utterances([
+                        {"utterance": txt, "speaker": role, "timestamp": ""}
+                    ])
+                    viols = res["violations"]
+                    history.append({
+                        "prompt":     cur["prompt"],
+                        "user_text":  txt,
+                        "violations": viols,
+                        "rules":      cur.get("rules", []),
+                        "step_n":     step + 1,
+                    })
+                    st.session_state.prac_history = history
+                    st.session_state.prac_step    = step + 1
+                    st.session_state.pop(_ta_key, None)
+                    st.rerun()
+
+            elif end_btn:
+                st.session_state.prac_step = total
+                st.rerun()
+
+        # ── Reset button ──────────────────────────────────────────────────────
+        if st.button("↩  Start Over", key="prac_reset"):
+            for _k in ["prac_state","prac_scenario","prac_role",
+                       "prac_step","prac_history","prac_user_steps"]:
+                st.session_state.pop(_k, None)
+            st.rerun()
+
+    st.markdown('</div>', unsafe_allow_html=True)
 
 
 # ═════════════════════════════════════════════════════════════════════════════
@@ -1918,54 +2244,19 @@ def page_upload_session():
         st.markdown('</div>', unsafe_allow_html=True)
         return
 
-    total_rows    = len(rows)
-    sample_keys   = list(rows[0].keys()) if rows else []
-    has_speaker   = any("speaker" in k.lower() for k in sample_keys)
-    has_ts        = any("time" in k.lower() or k.lower() == "ts" for k in sample_keys)
-    has_exch_type = any(k.lower() in ("exchange_type", "exchange type", "type",
-                                       "category", "exchange") for k in sample_keys)
-    num_themes    = len(sheets) if sheets else 1
+    total_rows = len(rows)
+    num_themes = len(sheets) if sheets else 1
 
     html(
-        '<div class="content-card" style="margin:0 36px 16px;">' +
-        '<div style="font-size:0.75rem;font-weight:700;color:#94a3b8;text-transform:uppercase;'
-        'letter-spacing:0.8px;margin-bottom:12px;">Data Quality (F1.4)</div>' +
-        '<div style="display:flex;gap:24px;flex-wrap:wrap;margin-bottom:14px;">' +
-        f'<div style="text-align:center;"><div style="font-size:1.5rem;font-weight:700;color:#ffffff;">{total_rows}</div>'
-        '<div style="font-size:0.68rem;color:#7a8fa6;text-transform:uppercase;">Utterances</div></div>' +
-        f'<div style="text-align:center;"><div style="font-size:1.5rem;font-weight:700;color:#26a7df;">{num_themes}</div>'
-        '<div style="font-size:0.68rem;color:#7a8fa6;text-transform:uppercase;">Scenario Tabs</div></div>' +
-        f'<div style="text-align:center;"><div style="font-size:1.5rem;font-weight:700;'
-        f'color:{"#2ecc71" if has_speaker else "#f39c12"};">{"✓" if has_speaker else "—"}</div>'
-        '<div style="font-size:0.68rem;color:#7a8fa6;text-transform:uppercase;">Speaker col</div></div>' +
-        f'<div style="text-align:center;"><div style="font-size:1.5rem;font-weight:700;'
-        f'color:{"#2ecc71" if has_ts else "#f39c12"};">{"✓" if has_ts else "—"}</div>'
-        '<div style="font-size:0.68rem;color:#7a8fa6;text-transform:uppercase;">Timestamp col</div></div>' +
-        f'<div style="text-align:center;"><div style="font-size:1.5rem;font-weight:700;'
-        f'color:{"#2ecc71" if has_exch_type else "#4a6480"}">{"✓" if has_exch_type else "—"}</div>'
-        '<div style="font-size:0.68rem;color:#7a8fa6;text-transform:uppercase;">Exchange Type</div></div>' +
+        '<div style="margin:0 36px 20px;padding:14px 18px;border-radius:10px;'
+        'background:rgba(46,204,113,0.07);border:1px solid rgba(46,204,113,0.3);">'
+        '<div style="font-size:0.9rem;font-weight:600;color:#2ecc71;margin-bottom:4px;">'
+        f'&#10003; {fname} uploaded successfully</div>'
+        '<div style="font-size:0.82rem;color:#7a8fa6;">'
+        f'{total_rows} utterances across {num_themes} scenario tab{"s" if num_themes != 1 else ""} detected. '
+        'Fill in the session details below, then click <b style="color:#e8edf5;">Analyse Session</b>.</div>'
         '</div>'
     )
-
-    if session_meta_raw:
-        meta_items = "  ".join(
-            f'<span style="color:#7a8fa6;">{k}:</span> '
-            f'<span style="color:#c8d6e5;">{v}</span>'
-            for k, v in list(session_meta_raw.items())[:6]
-        )
-        html(f'<div style="font-size:0.8rem;margin-bottom:12px;line-height:2;">{meta_items}</div>')
-
-    if sheets and len(sheets) > 1:
-        theme_names = list(sheets.keys())
-        tab_objs = st.tabs(theme_names)
-        for tab, tname in zip(tab_objs, theme_names):
-            with tab:
-                trows = sheets[tname]
-                st.dataframe(pd.DataFrame(trows[:6]), use_container_width=True, hide_index=True)
-                st.caption(f"{len(trows)} exchanges in this scenario")
-    elif rows:
-        st.dataframe(pd.DataFrame(rows[:6]), use_container_width=True, hide_index=True)
-    html('</div>')
 
     html('<div style="margin:0 36px 10px;">'
          '<div style="font-size:0.75rem;font-weight:700;color:#94a3b8;'
@@ -2066,191 +2357,9 @@ def page_upload_session():
 
             # ── Sync in-memory history from the updated disk index ────────────
             st.session_state.session_history = session_store.load_history()
-            # ─────────────────────────────────────────────────────────────────
-
-            if not result["ts_present"]:
-                html('<div style="margin-bottom:12px;padding:10px 14px;border-radius:8px;'
-                     'background:rgba(243,156,18,0.08);border:1px solid rgba(243,156,18,0.3);'
-                     'color:#f39c12;font-size:0.82rem;">&#9432; No timestamp column detected — '
-                     'utterances displayed in file order.</div>')
-            elif result["ts_sorted"]:
-                html('<div style="margin-bottom:12px;padding:10px 14px;border-radius:8px;'
-                     'background:rgba(38,167,223,0.08);border:1px solid rgba(38,167,223,0.3);'
-                     'color:#26a7df;font-size:0.82rem;">&#8635; Out-of-order timestamps detected — '
-                     'utterances re-sorted chronologically before analysis.</div>')
-
-            kpi   = result["kpi"]
-            utts  = result["utterances"]
-            viols = result["violations"]
-
-            cr_col = "#2ecc71" if kpi["compliance_rate"] >= 85 else \
-                     "#f39c12" if kpi["compliance_rate"] >= 70 else "#e74c3c"
-
-            html(
-                '<div style="margin:20px 0 0;">'
-                '<div style="font-size:0.75rem;font-weight:700;color:#94a3b8;'
-                'text-transform:uppercase;letter-spacing:0.8px;margin-bottom:12px;">'
-                '&#128200; Analysis Results</div>'
-                '<div style="display:flex;gap:16px;flex-wrap:wrap;margin-bottom:20px;">' +
-                f'<div class="kpi-card accent" style="flex:1;min-width:140px;">'
-                f'<div class="kpi-label">Compliance Rate</div>'
-                f'<div class="kpi-value" style="color:{cr_col};">{kpi["compliance_rate"]}%</div></div>' +
-                f'<div class="kpi-card critical" style="flex:1;min-width:120px;">'
-                f'<div class="kpi-label">Critical</div>'
-                f'<div class="kpi-value">{kpi["critical_violations"]}</div></div>' +
-                f'<div class="kpi-card warning" style="flex:1;min-width:120px;">'
-                f'<div class="kpi-label">High</div>'
-                f'<div class="kpi-value">{kpi["high_violations"]}</div></div>' +
-                f'<div class="kpi-card navy" style="flex:1;min-width:120px;">'
-                f'<div class="kpi-label">Advisory</div>'
-                f'<div class="kpi-value">{kpi["advisory_violations"]}</div></div>' +
-                f'<div class="kpi-card success" style="flex:1;min-width:120px;">'
-                f'<div class="kpi-label">Utterances</div>'
-                f'<div class="kpi-value">{kpi["total_utterances"]}</div></div>' +
-                '</div></div>'
-            )
-
-            # ── Success banner ────────────────────────────────────────────────
-            html(
-                '<div style="margin:0 0 20px;padding:14px 18px;border-radius:10px;'
-                'background:rgba(46,204,113,0.07);border:1px solid rgba(46,204,113,0.3);">'
-                '<div style="font-size:0.85rem;font-weight:600;color:#2ecc71;margin-bottom:4px;">'
-                '&#10003; Session loaded — all tabs now show this session\'s data</div>'
-                '<div style="font-size:0.8rem;color:#7a8fa6;">'
-                'Navigate to Session Overview, Transcript Viewer, Compliance Analysis, '
-                'Analytics, or Training Recommendations to explore the results.</div>'
-                '</div>'
-            )
-
-            # ── Scenario compliance scores ────────────────────────────────────
-            if result["theme_results"]:
-                scenario_scores = {
-                    t: r["kpi"]["compliance_rate"]
-                    for t, r in result["theme_results"].items()
-                }
-            else:
-                scenario_scores = {"Overall": kpi["compliance_rate"]}
-
-            sc_html = ('<div style="margin-bottom:20px;">'
-                       '<div style="font-size:0.75rem;font-weight:700;color:#94a3b8;'
-                       'text-transform:uppercase;letter-spacing:0.8px;margin-bottom:10px;">'
-                       'Compliance by Scenario</div>'
-                       '<div style="display:flex;flex-direction:column;gap:6px;">')
-            for sc_name, sc_score in sorted(scenario_scores.items(), key=lambda x: x[1]):
-                bar_col = "#2ecc71" if sc_score >= 85 else "#f39c12" if sc_score >= 70 else "#e74c3c"
-                sc_html += (
-                    f'<div style="display:flex;align-items:center;gap:12px;">'
-                    f'<div style="font-size:0.8rem;color:#c8d6e5;width:200px;'
-                    f'white-space:nowrap;overflow:hidden;text-overflow:ellipsis;">{sc_name}</div>'
-                    f'<div style="flex:1;height:8px;background:rgba(255,255,255,0.07);'
-                    f'border-radius:4px;overflow:hidden;">'
-                    f'<div style="height:100%;width:{sc_score}%;background:{bar_col};'
-                    f'border-radius:4px;"></div></div>'
-                    f'<div style="font-size:0.8rem;color:{bar_col};width:42px;'
-                    f'text-align:right;">{sc_score}%</div>'
-                    f'</div>'
-                )
-            sc_html += '</div></div>'
-            html(sc_html)
-
-            # ── Annotated transcript ──────────────────────────────────────────
-            html('<div style="font-size:0.75rem;font-weight:700;color:#94a3b8;'
-                 'text-transform:uppercase;letter-spacing:0.8px;margin-bottom:10px;">'
-                 'Annotated Transcript</div>')
-
-            risk_border = {"Critical": "#e74c3c", "High": "#f39c12",
-                           "Advisory": "#26a7df", "OK": "rgba(255,255,255,0.06)"}
-            risk_bg     = {"Critical": "rgba(231,76,60,0.06)",
-                           "High":     "rgba(243,156,18,0.06)",
-                           "Advisory": "rgba(38,167,223,0.06)",
-                           "OK":       "rgba(255,255,255,0.03)"}
-
-            def _render_utt(u):
-                rl  = u["risk_level"]
-                bdr = risk_border[rl]
-                bg  = risk_bg[rl]
-                viol_badges = "".join(
-                    f'<span class="badge badge-{v["risk"].lower()}" '
-                    f'style="margin-left:6px;">{v["variable_id"]}</span>'
-                    for v in u["violations"]
-                )
-                html(
-                    f'<div style="padding:12px 16px;border-radius:8px;margin-bottom:8px;'
-                    f'background:{bg};border-left:3px solid {bdr};">'
-                    f'<div style="display:flex;align-items:center;gap:10px;margin-bottom:5px;">'
-                    f'<span style="font-size:0.72rem;font-weight:700;color:#94a3b8;'
-                    f'text-transform:uppercase;">{u["speaker"]}</span>'
-                    f'<span style="font-size:0.7rem;color:#4a6480;font-family:monospace;">'
-                    f'{u["timestamp"]}</span>'
-                    f'{viol_badges}'
-                    f'</div>'
-                    f'<div style="font-size:0.88rem;color:#e8edf5;line-height:1.6;">'
-                    f'{u["text"]}</div>'
-                    + "".join(
-                        f'<div style="margin-top:6px;font-size:0.78rem;color:#7a8fa6;">'
-                        f'&#9888; <b>{v["variable_id"]}</b>: {v["description"]}</div>'
-                        for v in u["violations"]
-                    ) +
-                    f'</div>'
-                )
-
-            if result["theme_results"]:
-                tab_labels = list(result["theme_results"].keys())
-                tab_objs   = st.tabs(tab_labels)
-                for tab_obj, t_name in zip(tab_objs, tab_labels):
-                    with tab_obj:
-                        t_res = result["theme_results"][t_name]
-                        t_kpi = t_res["kpi"]
-                        cr_c  = ("#2ecc71" if t_kpi["compliance_rate"] >= 85 else
-                                 "#f39c12" if t_kpi["compliance_rate"] >= 70 else "#e74c3c")
-                        html(f'<div style="font-size:0.82rem;color:{cr_c};margin-bottom:10px;'
-                             f'font-weight:600;">Compliance: {t_kpi["compliance_rate"]}%'
-                             f' &nbsp;&middot;&nbsp; {t_kpi["total_utterances"]} exchanges'
-                             f' &nbsp;&middot;&nbsp; {t_kpi["total_violations"]} violations</div>')
-                        utts_theme = t_res["utterances"]
-                        has_et = any(u.get("exchange_type", "").strip() for u in utts_theme)
-                        if has_et:
-                            current_et = None
-                            for u in utts_theme:
-                                et = u.get("exchange_type", "").strip() or "General"
-                                if et != current_et:
-                                    current_et = et
-                                    html(
-                                        '<div style="margin:14px 0 6px;'
-                                        'display:flex;align-items:center;gap:8px;">'
-                                        '<div style="height:1px;flex:1;'
-                                        'background:rgba(255,255,255,0.07);"></div>'
-                                        f'<span style="font-size:0.68rem;font-weight:700;'
-                                        f'color:#4a6480;text-transform:uppercase;'
-                                        f'letter-spacing:0.8px;white-space:nowrap;">{et}</span>'
-                                        '<div style="height:1px;flex:1;'
-                                        'background:rgba(255,255,255,0.07);"></div>'
-                                        '</div>'
-                                    )
-                                _render_utt(u)
-                        else:
-                            for u in utts_theme:
-                                _render_utt(u)
-            else:
-                for u in utts:
-                    _render_utt(u)
-
-            if viols:
-                html(
-                    '<div style="font-size:0.75rem;font-weight:700;color:#94a3b8;'
-                    'text-transform:uppercase;letter-spacing:0.8px;'
-                    'margin:20px 0 10px;">Violations Detail</div>'
-                )
-                import pandas as _pd
-                viol_df = _pd.DataFrame(viols)[
-                    ["variable_id", "risk", "theme", "description", "text_excerpt"]]
-                viol_df.columns = ["Variable", "Risk", "Theme", "Description", "Excerpt"]
-                st.dataframe(viol_df, use_container_width=True, hide_index=True,
-                    column_config={
-                        "Risk":     st.column_config.TextColumn(width="small"),
-                        "Variable": st.column_config.TextColumn(width="small"),
-                    })
-
+            # ── Auto-navigate to Session Overview ─────────────────
+            st.session_state["_nav_goto"] = "📊  Session Overview"
+            st.rerun()
     st.markdown('</div>', unsafe_allow_html=True)
 
 

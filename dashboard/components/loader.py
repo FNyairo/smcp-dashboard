@@ -3,13 +3,13 @@ import os
 
 def inject_css():
     css_path = os.path.join(os.path.dirname(__file__), "styles.css")
-    with open(css_path, "r") as f:
+    with open(css_path, "r", encoding="utf-8") as f:
         css = f.read()
     st.markdown(f"<style>{css}</style>", unsafe_allow_html=True)
 
 def inject_login_css():
     css_path = os.path.join(os.path.dirname(__file__), "login_styles.css")
-    with open(css_path, "r") as f:
+    with open(css_path, "r", encoding="utf-8") as f:
         css = f.read()
     st.markdown(f"<style>{css}</style>", unsafe_allow_html=True)
 

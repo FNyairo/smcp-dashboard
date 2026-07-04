@@ -1,0 +1,82 @@
+# ── Python ────────────────────────────────────────────────────────────────────
+__pycache__/
+*.py[cod]
+*.pyo
+*.pyd
+*.pyc
+.Python
+
+# ── Virtual environments ───────────────────────────────────────────────────────
+.venv/
+venv/
+env/
+ENV/
+.env
+
+# ── Streamlit secrets (keep out of Git!) ─────────────────────────────────────
+.streamlit/secrets.toml
+
+# ── Runtime databases (recreated automatically on first run) ─────────────────
+dashboard/data/visitors.db
+dashboard/data/*.db
+dashboard/data/*.sqlite
+
+# ── Session data (local test sessions — not for deployment) ──────────────────
+dashboard/data/sessions/*.json
+# Keep the directory itself tracked via .gitkeep
+!dashboard/data/sessions/.gitkeep
+
+# ── Node / frontend build artefacts ──────────────────────────────────────────
+node_modules/
+OUTPUTS/maritime-speech/frontend/node_modules/
+OUTPUTS/maritime-speech/frontend/dist/
+OUTPUTS/maritime-speech/frontend/.vite/
+
+# ── Large binary files not needed by the app ─────────────────────────────────
+# (Comment out any line below if you DO want that file in the repo)
+OUTPUTS/*.docx
+OUTPUTS/*.pptx
+OUTPUTS/*.md
+IMLA31-submission-template-1.docx
+
+# ── Scratch / dev-only scripts ────────────────────────────────────────────────
+patch_label.py
+patch_training.py
+verify.py
+maritime-speech.zip
+
+# ── Binary / large files not needed by the live app ───────────────────────────
+*.pptx
+*.pdf
+*.rtf
+*.docx
+*.jpg
+*.jpeg
+*.png
+"Novia test 2 - Copy.xlsx"
+
+# ── Whole directories not needed by the app ───────────────────────────────────
+TalTech MSc Maritime Digital Solutions/
+OUTPUTS/maritime-speech/
+
+# ── OUTPUTS: only keep the HTML files the app actually uses ───────────────────
+OUTPUTS/*.md
+OUTPUTS/*.jpg
+OUTPUTS/*.jpeg
+OUTPUTS/*.png
+
+# ── Claude internal settings ──────────────────────────────────────────────────
+dashboard/.claude/
+.claude/
+
+# ── OS artefacts ──────────────────────────────────────────────────────────────
+.DS_Store
+Thumbs.db
+desktop.ini
+
+# ── IDE ───────────────────────────────────────────────────────────────────────
+.vscode/
+.idea/
+*.swp
+*.swo
+*.suo

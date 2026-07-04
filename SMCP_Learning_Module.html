@@ -1,0 +1,962 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>SMCP Learning Module — DigiMar / chatter.ai</title>
+<link href="https://fonts.googleapis.com/css2?family=Hedvig+Letters+Sans:opsz@12..24&display=swap" rel="stylesheet">
+<style>
+:root {
+  --navy: #023e82;
+  --blue: #26a7df;
+  --light: #e8f4fb;
+  --card: rgba(255,255,255,0.94);
+  --critical-bg: #fde8e8; --critical-fg: #c0392b; --critical-bd: #e74c3c;
+  --high-bg: #fef3e2;    --high-fg: #d35400;    --high-bd: #e67e22;
+  --adv-bg: #e8f8f0;     --adv-fg: #27ae60;     --adv-bd: #2ecc71;
+}
+*{box-sizing:border-box;margin:0;padding:0;}
+body{
+  font-family:'Hedvig Letters Sans',sans-serif;
+  background:url('https://digimar.si/wp-content/uploads/2025/01/Slika1-1.png') center/cover fixed;
+  min-height:100vh; color:#1a1a2e;
+}
+/* ── HEADER ── */
+.hdr{
+  background:rgba(2,62,130,0.96); backdrop-filter:blur(4px);
+  height:62px; padding:0 28px; display:flex; align-items:center;
+  justify-content:space-between; position:sticky; top:0; z-index:100;
+  border-bottom:3px solid var(--blue);
+}
+.hdr-l{display:flex;align-items:center;gap:13px;}
+.logo{
+  width:40px;height:40px;border-radius:50%;background:var(--blue);
+  display:flex;align-items:center;justify-content:center;
+  font-weight:700;color:#fff;font-size:13px;border:2px solid #fff;
+  letter-spacing:.4px;flex-shrink:0;
+}
+.hdr-title{color:#fff;font-size:16px;font-weight:700;}
+.hdr-sub{color:var(--blue);font-size:11.5px;margin-top:1px;}
+.hdr-badge{
+  background:rgba(38,167,223,.18);border:1px solid var(--blue);
+  color:var(--blue);padding:3px 10px;border-radius:11px;font-size:11.5px;font-weight:600;
+}
+/* ── CONTAINER ── */
+.wrap{max-width:1100px;margin:0 auto;padding:22px 18px 60px;}
+/* ── TABS ── */
+.tabs{display:flex;background:rgba(255,255,255,.92);border-radius:12px 12px 0 0;overflow:hidden;border:1px solid rgba(2,62,130,.14);border-bottom:none;}
+.tb{
+  flex:1;padding:13px 6px;border:none;background:transparent;cursor:pointer;
+  font-family:inherit;font-size:13.5px;font-weight:500;color:#666;
+  transition:all .18s;display:flex;align-items:center;justify-content:center;gap:7px;
+  border-bottom:3px solid transparent;
+}
+.tb.on{background:var(--navy);color:#fff;border-bottom-color:var(--blue);}
+.tb:hover:not(.on){background:rgba(2,62,130,.07);color:var(--navy);}
+.tp{display:none;background:var(--card);border:1px solid rgba(2,62,130,.14);border-radius:0 0 12px 12px;padding:26px;min-height:520px;}
+.tp.on{display:block;}
+/* ── SECTION HEAD ── */
+.sh{font-size:19px;font-weight:700;color:var(--navy);margin-bottom:5px;}
+.ss{font-size:13.5px;color:#666;margin-bottom:22px;}
+/* ── BADGES ── */
+.badge{display:inline-block;padding:2px 8px;border-radius:9px;font-size:10.5px;font-weight:700;text-transform:uppercase;letter-spacing:.4px;}
+.bc{background:var(--critical-bg);color:var(--critical-fg);border:1px solid var(--critical-bd);}
+.bh{background:var(--high-bg);color:var(--high-fg);border:1px solid var(--high-bd);}
+.ba{background:var(--adv-bg);color:var(--adv-fg);border:1px solid var(--adv-bd);}
+.dom{display:inline-block;padding:2px 8px;border-radius:9px;font-size:10.5px;font-weight:500;background:#eef3fb;color:var(--navy);border:1px solid #b8cce8;margin-left:4px;}
+/* ── SEARCH / FILTERS ── */
+.search{width:100%;padding:9px 15px;border:2px solid #dde8f5;border-radius:7px;font-size:13.5px;font-family:inherit;margin-bottom:14px;outline:none;transition:border .18s;}
+.search:focus{border-color:var(--blue);}
+.frow{display:flex;flex-wrap:wrap;gap:7px;margin-bottom:18px;}
+.fchip{padding:4px 11px;border-radius:13px;border:1px solid #c8daf0;background:#fff;font-size:11.5px;cursor:pointer;transition:all .14s;font-family:inherit;}
+.fchip.on,.fchip:hover{background:var(--navy);color:#fff;border-color:var(--navy);}
+/* ── VAR CARDS ── */
+.vgrid{display:grid;gap:12px;}
+.vc{border:1px solid #dde8f5;border-radius:9px;padding:15px 17px;background:#fff;transition:box-shadow .18s;}
+.vc:hover{box-shadow:0 3px 12px rgba(2,62,130,.11);}
+.vh{display:flex;align-items:flex-start;justify-content:space-between;margin-bottom:9px;flex-wrap:wrap;gap:5px;}
+.vnum{width:24px;height:24px;border-radius:50%;background:var(--navy);color:#fff;font-size:10.5px;display:flex;align-items:center;justify-content:center;flex-shrink:0;margin-right:7px;}
+.vname{font-weight:700;font-size:14.5px;color:var(--navy);flex:1;}
+.vbadges{display:flex;gap:5px;flex-wrap:wrap;}
+.vrule{font-size:13px;color:#444;margin-bottom:9px;line-height:1.5;}
+.exblock{display:grid;grid-template-columns:1fr 1fr;gap:9px;margin-top:8px;}
+.exok,.exno{padding:8px 11px;border-radius:6px;font-size:12px;font-style:italic;line-height:1.45;}
+.exok{background:#edfaf3;border-left:3px solid #27ae60;color:#1a6b3a;}
+.exno{background:#fdf3f3;border-left:3px solid #e74c3c;color:#7b2020;}
+.exlbl{font-size:9.5px;font-weight:700;text-transform:uppercase;letter-spacing:.5px;margin-bottom:3px;font-style:normal;}
+/* ── LESSONS ── */
+.lvlsel{display:flex;gap:9px;margin-bottom:22px;}
+.lvlbtn{padding:7px 20px;border-radius:18px;border:2px solid var(--navy);background:transparent;color:var(--navy);font-family:inherit;font-size:13.5px;font-weight:700;cursor:pointer;transition:all .18s;}
+.lvlbtn.on{background:var(--navy);color:#fff;}
+.tgrid{display:grid;grid-template-columns:repeat(auto-fill,minmax(290px,1fr));gap:12px;margin-bottom:22px;}
+.tcard{border:1px solid #dde8f5;border-radius:9px;padding:15px;background:#fff;cursor:pointer;transition:all .18s;border-top:4px solid var(--navy);}
+.tcard:hover{box-shadow:0 4px 14px rgba(2,62,130,.13);transform:translateY(-2px);}
+.tcard.sel{border-color:var(--blue);border-top-color:var(--blue);box-shadow:0 0 0 2px rgba(38,167,223,.28);}
+.tnum{font-size:10.5px;font-weight:700;color:var(--blue);text-transform:uppercase;letter-spacing:.9px;margin-bottom:5px;}
+.tname{font-size:14.5px;font-weight:700;color:var(--navy);margin-bottom:5px;}
+.tmeta{font-size:12px;color:#777;}
+.lpanel{display:none;border:1px solid #dde8f5;border-radius:9px;padding:20px;background:#fff;}
+.lpanel.on{display:block;}
+.lpanel h3{font-size:17px;color:var(--navy);margin-bottom:5px;}
+.obj{background:#eef3fb;border-left:4px solid var(--blue);padding:9px 13px;border-radius:0 7px 7px 0;font-size:13px;margin:12px 0;color:#1a2f5a;}
+.ptbl{width:100%;border-collapse:collapse;font-size:13px;margin:12px 0;}
+.ptbl th{background:var(--navy);color:#fff;padding:7px 11px;text-align:left;font-weight:600;}
+.ptbl td{padding:7px 11px;border-bottom:1px solid #e8eef8;vertical-align:top;}
+.ptbl tr:nth-child(even) td{background:#f5f8fd;}
+/* ── SCENARIOS ── */
+.ssel{display:grid;grid-template-columns:repeat(auto-fill,minmax(185px,1fr));gap:9px;margin-bottom:22px;}
+.scard{border:1px solid #dde8f5;border-radius:8px;padding:11px 13px;background:#fff;cursor:pointer;transition:all .18s;}
+.scard:hover{border-color:var(--blue);box-shadow:0 2px 8px rgba(38,167,223,.18);}
+.scard.on{border-color:var(--navy);background:#eef3fb;}
+.sreg{font-size:10px;font-weight:700;text-transform:uppercase;color:var(--blue);letter-spacing:.7px;margin-bottom:3px;}
+.sname{font-size:13px;font-weight:700;color:var(--navy);}
+.spanel{display:none;}
+.spanel.on{display:block;}
+.sdesc{background:#f0f6fb;border-radius:8px;padding:13px 15px;margin-bottom:18px;font-size:13px;color:#1a2f5a;border-left:4px solid var(--blue);}
+.dstep{border:1px solid #dde8f5;border-radius:9px;padding:15px;margin-bottom:12px;background:#fff;}
+.dsth{display:flex;align-items:center;gap:9px;margin-bottom:10px;}
+.dstn{width:26px;height:26px;border-radius:50%;background:var(--navy);color:#fff;font-size:11px;display:flex;align-items:center;justify-content:center;font-weight:700;flex-shrink:0;}
+.dstr{font-weight:700;font-size:13px;color:var(--navy);}
+.dstc{font-size:12.5px;color:#555;margin-bottom:11px;font-style:italic;}
+.mcopts{display:grid;gap:7px;}
+.mco{padding:9px 13px;border:2px solid #dde8f5;border-radius:7px;cursor:pointer;font-size:13px;background:#fff;text-align:left;font-family:inherit;transition:all .14s;}
+.mco:hover:not(.done){border-color:var(--blue);background:#f0f8fd;}
+.mco.ok{border-color:#27ae60;background:#edfaf3;color:#1a6b3a;}
+.mco.no{border-color:#e74c3c;background:#fdf3f3;color:#7b2020;}
+.fb{display:none;margin-top:9px;padding:9px 13px;border-radius:7px;font-size:12.5px;line-height:1.5;}
+.fb.ok-fb{background:#edfaf3;border:1px solid #27ae60;color:#1a6b3a;}
+.fb.no-fb{background:#fdf3f3;border:1px solid #e74c3c;color:#7b2020;}
+/* ── QUIZ ── */
+.qprog{display:flex;align-items:center;gap:11px;margin-bottom:18px;}
+.pbar{flex:1;height:8px;background:#e8eef8;border-radius:4px;overflow:hidden;}
+.pbf{height:100%;background:var(--blue);border-radius:4px;transition:width .28s;}
+.qct{font-size:13px;color:var(--navy);font-weight:700;white-space:nowrap;}
+.qq{border:1px solid #dde8f5;border-radius:11px;padding:20px;background:#fff;margin-bottom:14px;}
+.qqth{font-size:10.5px;font-weight:700;color:var(--blue);text-transform:uppercase;letter-spacing:.7px;margin-bottom:9px;}
+.qqtxt{font-size:14.5px;color:var(--navy);font-weight:700;margin-bottom:14px;line-height:1.5;}
+.qopts{display:grid;gap:7px;}
+.qo{padding:10px 15px;border:2px solid #dde8f5;border-radius:7px;cursor:pointer;font-size:13px;background:#fff;text-align:left;font-family:inherit;transition:all .14s;}
+.qo:hover:not(.done){border-color:var(--blue);background:#f0f8fd;}
+.qo.ok{border-color:#27ae60;background:#edfaf3;color:#1a6b3a;}
+.qo.no{border-color:#e74c3c;background:#fdf3f3;color:#7b2020;}
+.qfb{margin-top:9px;padding:9px 13px;border-radius:7px;font-size:12.5px;display:none;}
+.qfb.show{display:block;}
+.qfb.c{background:#edfaf3;border:1px solid #27ae60;color:#1a6b3a;}
+.qfb.w{background:#fdf3f3;border:1px solid #e74c3c;color:#7b2020;}
+.nxtbtn{margin-top:12px;padding:9px 22px;background:var(--navy);color:#fff;border:none;border-radius:7px;font-family:inherit;font-size:13.5px;font-weight:700;cursor:pointer;display:none;}
+.nxtbtn:hover{background:#034a9a;}
+.nxtbtn.show{display:inline-block;}
+.qres{display:none;text-align:center;padding:26px;}
+.qres.show{display:block;}
+.scircle{width:110px;height:110px;border-radius:50%;background:var(--navy);color:#fff;font-size:28px;font-weight:700;display:flex;align-items:center;justify-content:center;margin:0 auto 18px;border:5px solid var(--blue);}
+.sbd{display:grid;grid-template-columns:repeat(auto-fill,minmax(195px,1fr));gap:9px;margin:18px 0;text-align:left;}
+.sbi{padding:9px 13px;border:1px solid #dde8f5;border-radius:7px;background:#fff;font-size:12.5px;}
+.sbin{font-weight:700;color:var(--navy);margin-bottom:3px;}
+.rbtn{padding:10px 28px;background:var(--blue);color:#fff;border:none;border-radius:7px;font-family:inherit;font-size:14px;font-weight:700;cursor:pointer;margin-top:8px;}
+/* ── FOOTER ── */
+.ftr{text-align:center;padding:14px;font-size:11.5px;color:rgba(255,255,255,.7);margin-top:8px;}
+@media(max-width:620px){
+  .exblock{grid-template-columns:1fr;}
+  .tb span{display:none;}
+  .tgrid,.ssel{grid-template-columns:1fr;}
+}
+</style>
+</head>
+<body>
+
+<header class="hdr">
+  <div class="hdr-l">
+    <div class="logo">DM</div>
+    <div>
+      <div class="hdr-title">SMCP Learning Module</div>
+      <div class="hdr-sub">DigiMar / chatter.ai &nbsp;·&nbsp; Novia UAS &amp; TalTech</div>
+    </div>
+  </div>
+  <div class="hdr-badge">Erasmus+ KA2</div>
+</header>
+
+<div class="wrap">
+  <div class="tabs">
+    <button class="tb on" onclick="swTab('library',this)"><span>📚</span><span>Phrase Library</span></button>
+    <button class="tb" onclick="swTab('lessons',this)"><span>🎓</span><span>Lessons</span></button>
+    <button class="tb" onclick="swTab('practice',this)"><span>🎙️</span><span>Scenario Practice</span></button>
+    <button class="tb" onclick="swTab('quiz',this)"><span>✅</span><span>Quiz</span></button>
+  </div>
+
+  <!-- ═══════════════ TAB 1: PHRASE LIBRARY ═══════════════ -->
+  <div id="tp-library" class="tp on">
+    <div class="sh">SMCP Phrase Library</div>
+    <div class="ss">37 compliance variables across 7 themes · Mapped to IALA V-103 competency domains · Risk-tiered</div>
+    <input class="search" id="srch" type="text" placeholder="Search variables, rules, or keywords…" oninput="renderLib()">
+    <div class="frow">
+      <button class="fchip on" data-f="all" onclick="setF('all',this)">All Themes</button>
+      <button class="fchip" data-f="1" onclick="setF('1',this)">1 · Message Structure</button>
+      <button class="fchip" data-f="2" onclick="setF('2',this)">2 · Message Markers</button>
+      <button class="fchip" data-f="3" onclick="setF('3',this)">3 · Sentence Structure</button>
+      <button class="fchip" data-f="4" onclick="setF('4',this)">4 · Unrecommended Practices</button>
+      <button class="fchip" data-f="5" onclick="setF('5',this)">5 · Prowords &amp; Ambiguity</button>
+      <button class="fchip" data-f="6" onclick="setF('6',this)">6 · Communication Codes</button>
+      <button class="fchip" data-f="7" onclick="setF('7',this)">7 · Communication Style</button>
+    </div>
+    <div class="vgrid" id="vgrid"></div>
+  </div>
+
+  <!-- ═══════════════ TAB 2: LESSONS ═══════════════ -->
+  <div id="tp-lessons" class="tp">
+    <div class="sh">Structured SMCP Lessons</div>
+    <div class="ss">Select a level and theme to begin · Content mapped to your thesis compliance taxonomy</div>
+    <div class="lvlsel">
+      <button class="lvlbtn on" id="lb" onclick="setLvl('basic')">Basic</button>
+      <button class="lvlbtn" id="la" onclick="setLvl('advanced')">Advanced</button>
+    </div>
+    <div class="tgrid" id="tgrid"></div>
+    <div class="lpanel" id="lpanel"></div>
+  </div>
+
+  <!-- ═══════════════ TAB 3: SCENARIO PRACTICE ═══════════════ -->
+  <div id="tp-practice" class="tp">
+    <div class="sh">Scenario Practice</div>
+    <div class="ss">Authentic VHF scenarios from the DigiMar project · Adriatic &amp; Scandinavian regions · Select a scenario to practise</div>
+    <div class="ssel" id="ssel"></div>
+    <div id="spanel"></div>
+  </div>
+
+  <!-- ═══════════════ TAB 4: QUIZ ═══════════════ -->
+  <div id="tp-quiz" class="tp">
+    <div class="sh">SMCP Compliance Quiz</div>
+    <div class="ss">12 questions across all 7 compliance themes · Instant feedback with SMCP references</div>
+    <div class="qprog">
+      <span class="qct" id="qct">Question 1 of 12</span>
+      <div class="pbar"><div class="pbf" id="pbf" style="width:0%"></div></div>
+      <span id="qsc" style="font-size:13px;color:var(--navy);font-weight:700;">Score: 0</span>
+    </div>
+    <div id="qcon"></div>
+    <div class="qres" id="qres">
+      <div class="scircle" id="fsc">0/12</div>
+      <div style="font-size:18px;font-weight:700;color:var(--navy);margin-bottom:8px;" id="fsl">Quiz Complete!</div>
+      <p style="color:#555;font-size:13.5px;margin-bottom:14px;" id="fsm"></p>
+      <div class="sbd" id="sbd"></div>
+      <button class="rbtn" onclick="restartQ()">↺ Restart Quiz</button>
+    </div>
+  </div>
+</div>
+
+<footer class="ftr">SMCP Learning Module · DigiMar / chatter.ai · Novia University of Applied Sciences &amp; TalTech MSc Maritime Digital Solutions · Co-funded by the Erasmus+ Programme of the European Union</footer>
+
+<script>
+// ════════════════════════════════════════════════════════════
+//  DATA
+// ════════════════════════════════════════════════════════════
+
+const VARS = [
+  // ── THEME 1: Message Structure (5) ──
+  {id:1,t:1,n:"1.1",name:"Opening Call Format",
+   rule:"Always open with: [Station called] THIS IS [your station name / call sign]. Never omit either element.",
+   ok:'"Koper Traffic, this is MV Seabass, call sign ZE57W. OVER."',
+   ng:'"Hello? Speed limit question, anyone? OVER."',
+   risk:"critical",doms:["Traffic Organisation","Port Operations"]},
+  {id:2,t:1,n:"1.2",name:"Station Identification — Both Parties",
+   rule:"Both calling and called stations must identify themselves at the start of each transmission.",
+   ok:'"MV Seabass, this is Koper Harbour Master. OVER."',
+   ng:'"Yes, go ahead." (called station omits identification)',
+   risk:"critical",doms:["Traffic Organisation","Emergency Response"]},
+  {id:3,t:1,n:"1.3",name:"Message Body Organisation",
+   rule:"Present information in a logical, single-topic sequence. One message = one subject. Prepare before transmitting.",
+   ok:'"Pilot boarding time is TWO FOUR ZERO ZERO local. Maximum port speed SIX knots."',
+   ng:'"Speed is six, and by the way also contact the harbour master, our pilot is at midnight, by the way."',
+   risk:"high",doms:["Navigational Assistance","Port Operations"]},
+  {id:4,t:1,n:"1.4",name:"Position Information Format",
+   rule:"State positions as: degrees — minutes — tenths — cardinal direction. E.g., FOUR FIFE degrees THREE FOUR point THREE ZERO minutes NORTH.",
+   ok:'"Anchoring position: FOUR FIFE degrees THREE FOUR point THREE ZERO minutes NORTH, ZERO ONE THREE degrees FOUR ONE point SEVEN FIFE minutes EAST."',
+   ng:'"Position is about 45 North by the harbour entrance."',
+   risk:"critical",doms:["Traffic Organisation","Navigational Assistance"]},
+  {id:5,t:1,n:"1.5",name:"Closing Format",
+   rule:"Close a completed exchange with OUT. Do not combine OVER and OUT — they are mutually exclusive.",
+   ok:'"MV Seabass, this is Koper Harbour Master. OUT."',
+   ng:'"Over and out." (OVER and OUT cannot be combined)',
+   risk:"advisory",doms:["Traffic Organisation","Port Operations"]},
+
+  // ── THEME 2: Message Markers (7) ──
+  {id:6,t:2,n:"2.1",name:"MAYDAY — Distress Signal",
+   rule:"MAYDAY (spoken three times) is used ONLY when a vessel or person is in grave and imminent danger requiring immediate assistance.",
+   ok:'"MAYDAY MAYDAY MAYDAY. This is MV Codfish MV Codfish MV Codfish. Vessel adrift, dragging anchor toward rocks. Require immediate assistance. OVER."',
+   ng:'Using MAYDAY for a minor engine fault with no immediate danger to vessel or life.',
+   risk:"critical",doms:["Emergency Response","Coordinated SAR Operations"]},
+  {id:7,t:2,n:"2.2",name:"PAN-PAN — Urgency Signal",
+   rule:"PAN-PAN (spoken three times) signals urgency — a person or vessel is in difficulty but not in immediate grave danger.",
+   ok:'"PAN-PAN PAN-PAN PAN-PAN. Medical emergency on board. Require medical advice. OVER."',
+   ng:'Using PAN-PAN for routine traffic delays or non-critical mechanical issues.',
+   risk:"critical",doms:["Emergency Response","Port Operations"]},
+  {id:8,t:2,n:"2.3",name:"SÉCURITÉ — Safety Signal",
+   rule:"SÉCURITÉ (spoken three times) precedes navigational or meteorological warnings broadcast to all traffic.",
+   ok:'"SÉCURITÉ SÉCURITÉ SÉCURITÉ. Ice reported in the fairway, position SIX ZERO degrees ONE ZERO minutes NORTH."',
+   ng:'Omitting SÉCURITÉ before a meteorological warning, or using it without a genuine safety message.',
+   risk:"critical",doms:["Navigational Assistance","Traffic Organisation"]},
+  {id:9,t:2,n:"2.4",name:"OVER — Invitation to Reply",
+   rule:"Use OVER at the end of a transmission when you expect a reply. Do not use it to close a completed exchange.",
+   ok:'"What is your ETA at pilot boarding position? OVER."',
+   ng:'Ending a question without OVER, leaving the other party uncertain whether to reply.',
+   risk:"high",doms:["Traffic Organisation","Navigational Assistance"]},
+  {id:10,t:2,n:"2.5",name:"OUT — End of Communication",
+   rule:"Use OUT to terminate a completed exchange. Implies no reply is expected or required.",
+   ok:'"Keep listening on channels ONE-TWO and ONE-SIX. OUT."',
+   ng:'"Over and out." — OVER and OUT are mutually exclusive prowords.',
+   risk:"advisory",doms:["Traffic Organisation","Port Operations"]},
+  {id:11,t:2,n:"2.6",name:"ROGER — Message Received",
+   rule:"ROGER confirms all of the last transmission has been received and understood. It does NOT mean 'yes'.",
+   ok:'"Maximum speed SIX knots eastward of ZERO ONE THREE degrees FOUR ZERO minutes EAST. ROGER."',
+   ng:'"Roger, roger, ten four, good buddy." (slang; ROGER does not mean yes or affirmation)',
+   risk:"advisory",doms:["Traffic Organisation","Port Operations"]},
+  {id:12,t:2,n:"2.7",name:"WILCO — Will Comply",
+   rule:"WILCO means 'I have received your message and will comply.' Used only when acknowledging an instruction, not information.",
+   ok:'"Stand by on channels ONE-FOUR and ONE-SIX. — WILCO."',
+   ng:'Using WILCO when simply acknowledging information (use ROGER instead of WILCO for information).',
+   risk:"advisory",doms:["Traffic Organisation","Navigational Assistance"]},
+
+  // ── THEME 3: Sentence Structure (4) ──
+  {id:13,t:3,n:"3.1",name:"Imperative Mood",
+   rule:"Use direct imperative forms for instructions: 'Proceed to berth 3' — not 'You should proceed' or 'Can you proceed'.",
+   ok:'"Proceed to anchorage position Bravo THREE. Notify Harbour Master on channel ZERO-EIGHT when at anchor."',
+   ng:'"You might want to go to Bravo 3 and maybe call us once you are anchored."',
+   risk:"high",doms:["Traffic Organisation","Port Operations"]},
+  {id:14,t:3,n:"3.2",name:"Active Voice",
+   rule:"Use active voice to ensure clear attribution of actions and responsibilities.",
+   ok:'"Koper MRCC requests your ETA at pilot station. OVER."',
+   ng:'"ETA at pilot station is being requested." (passive — unclear who is requesting)',
+   risk:"advisory",doms:["Traffic Organisation","Navigational Assistance"]},
+  {id:15,t:3,n:"3.3",name:"Single-Clause Sentences",
+   rule:"Limit each sentence to one piece of information. Avoid compound clauses joined by 'and', 'but', or 'also'.",
+   ok:'"Your pilot boarding time is TWO FOUR ZERO ZERO local. Maximum port speed SIX knots."',
+   ng:'"Your pilot is at midnight and the speed is 6 knots and you must also call harbour master."',
+   risk:"high",doms:["Traffic Organisation","Port Operations"]},
+  {id:16,t:3,n:"3.4",name:"Spoken Numerals — Digit-by-Digit",
+   rule:"Numbers spoken digit by digit. Special forms: 0 = ZERO, 5 = FIFE, 9 = NINER. Bearings as three digits: 090° = ZERO NINER ZERO.",
+   ok:'"Bearing ZERO NINER ZERO. Speed FIFE knots. Channel ONE-SIX."',
+   ng:'"Bearing 90 degrees. Speed 5 knots. Channel 16." (digits not spoken in SMCP form)',
+   risk:"high",doms:["Traffic Organisation","Navigational Assistance"]},
+
+  // ── THEME 4: Unrecommended Practices (7) ──
+  {id:17,t:4,n:"4.1",name:"Superfluous Transmissions",
+   rule:"Avoid unnecessary words, filler phrases, and social chat on working channels. Transmit only operational content.",
+   ok:'Transmissions are brief and limited to operational information.',
+   ng:'"Good morning, how are you today, lovely weather isn\'t it, anyway I wanted to ask about the speed limit, hope that\'s ok? OVER."',
+   risk:"advisory",doms:["Traffic Organisation","Port Operations"]},
+  {id:18,t:4,n:"4.2",name:"Non-SMCP Abbreviations",
+   rule:"Do not use abbreviations not found in the IMO SMCP vocabulary (Resolution A.918(22)). Spell out full terms.",
+   ok:'"Estimated time of arrival is ONE FIFE ZERO ZERO UTC."',
+   ng:'"ETA 1500Z." (ETA and Z are written abbreviations, not SMCP spoken forms)',
+   risk:"advisory",doms:["Traffic Organisation","Navigational Assistance"]},
+  {id:19,t:4,n:"4.3",name:"Slang and Informal Language",
+   rule:"Avoid colloquialisms, regional expressions, or informal phrasing. Use only SMCP-approved vocabulary.",
+   ok:'"Say again your position. OVER."',
+   ng:'"Come again? Where are you guys?" (informal phrasing)',
+   risk:"high",doms:["Traffic Organisation","Port Operations"]},
+  {id:20,t:4,n:"4.4",name:"Unnecessary Repetition of Call Signs",
+   rule:"Vessel names and call signs should not be repeated unnecessarily within a transmission.",
+   ok:'"MV Seabass, this is Koper Traffic. Your ETA is confirmed. OVER."',
+   ng:'"MV Seabass, I — MV Seabass — Koper Traffic — MV Seabass, your ETA — OVER."',
+   risk:"advisory",doms:["Traffic Organisation"]},
+  {id:21,t:4,n:"4.5",name:"Ambiguous Pronouns Without Vessel Identification",
+   rule:"Never use 'she', 'it', 'we', 'they' without first identifying the vessel by name in that transmission.",
+   ok:'"MV Codfish is dragging anchor."',
+   ng:'"She is dragging anchor." (which vessel is 'she'?)',
+   risk:"high",doms:["Traffic Organisation","Emergency Response"]},
+  {id:22,t:4,n:"4.6",name:"Mixed Language Use",
+   rule:"Once a working language is agreed for an exchange, maintain it throughout. Do not switch mid-exchange.",
+   ok:'Consistent use of English throughout the exchange after English is agreed as the working language.',
+   ng:'Switching to the local language mid-transmission after English has been established as the working language.',
+   risk:"high",doms:["Traffic Organisation","Port Operations"]},
+  {id:23,t:4,n:"4.7",name:"'I' / 'We' Without Vessel Identification",
+   rule:"'I' and 'we' must be accompanied by vessel identification on first use in a transmission.",
+   ok:'"This is MV Codfish. We are dragging anchor due to strong winds. Engines running. OVER."',
+   ng:'"We are dragging anchor due to strong winds." (vessel not identified)',
+   risk:"critical",doms:["Emergency Response","Traffic Organisation"]},
+
+  // ── THEME 5: Prowords & Preventing Ambiguity (8) ──
+  {id:24,t:5,n:"5.1",name:"CONFIRM vs AFFIRMATIVE",
+   rule:"CONFIRM asks for verification of a specific piece of information. AFFIRMATIVE simply means 'yes'. They are not interchangeable.",
+   ok:'"Confirm: maximum speed SIX knots. OVER." — "AFFIRMATIVE. OVER."',
+   ng:'"Confirm yes? OVER." (mixing verification request with simple affirmation)',
+   risk:"high",doms:["Traffic Organisation","Navigational Assistance"]},
+  {id:25,t:5,n:"5.2",name:"SAY AGAIN vs REPEAT",
+   rule:"SAY AGAIN is the SMCP proword for requesting repetition of a message. REPEAT is a gunnery/signalling term and must not be used.",
+   ok:'"Say again the longitude. OVER."',
+   ng:'"Repeat the longitude." (REPEAT has military/gunnery connotations in radio procedure)',
+   risk:"high",doms:["Traffic Organisation","Navigational Assistance"]},
+  {id:26,t:5,n:"5.3",name:"READ BACK — Critical Information",
+   rule:"Safety-critical information (positions, bearings, channel assignments, hazard data) must be read back by the receiver and confirmed correct by the originator.",
+   ok:'"Read back anchorage position. OVER." → Receiver reads back → "CORRECT. OVER." or "NEGATIVE. Correct position is…"',
+   ng:'Failing to request a read back of a critical position, or accepting an incorrect readback without issuing a correction.',
+   risk:"critical",doms:["Traffic Organisation","Emergency Response","Port Operations"]},
+  {id:27,t:5,n:"5.4",name:"Compass Bearings — Three-Digit Format",
+   rule:"All compass bearings are spoken as three digits: 090° = ZERO NINER ZERO; 360° = THREE SIX ZERO.",
+   ok:'"Your heading: THREE FIFE FIFE degrees."',
+   ng:'"Head roughly north-north-west." (no three-digit bearing)',
+   risk:"high",doms:["Traffic Organisation","Navigational Assistance"]},
+  {id:28,t:5,n:"5.5",name:"Time — Four-Figure Group",
+   rule:"Time is given as a four-figure group with UTC or local time zone explicitly stated: 'ONE FIFE FOUR FIFE UTC'.",
+   ok:'"Pilot boarding time: TWO FOUR ZERO ZERO local."',
+   ng:'"Pilot boards at midnight." (informal; no four-figure group)',
+   risk:"high",doms:["Port Operations","Traffic Organisation"]},
+  {id:29,t:5,n:"5.6",name:"STAND BY vs WAIT",
+   rule:"STAND BY tells the other party to remain on the channel while you gather information. WAIT signals a very brief urgent pause. Both require a follow-up.",
+   ok:'"Stand by. OVER." → [short pause] → "MV Seabass, this is Koper Traffic. Information follows. OVER."',
+   ng:'Saying STAND BY and then not returning to the channel.',
+   risk:"advisory",doms:["Traffic Organisation","Port Operations"]},
+  {id:30,t:5,n:"5.7",name:"NEGATIVE READBACK — Correction Procedure",
+   rule:"If a readback is incorrect, the originating station transmits NEGATIVE followed by the correct information.",
+   ok:'"NEGATIVE. Maximum speed is SIX knots or less — not at least SIX knots. OVER."',
+   ng:'Allowing an incorrect readback to stand without issuing a correction.',
+   risk:"critical",doms:["Traffic Organisation","Emergency Response"]},
+  {id:31,t:5,n:"5.8",name:"Phonetic Alphabet for Ambiguous Characters",
+   rule:"Use the IMO phonetic alphabet (Alpha, Bravo, Charlie…) when spelling identifiers that may be misheard on a VHF channel.",
+   ok:'"Berth Bravo THREE — Bravo for the letter B, THREE for the number."',
+   ng:'"Berth B3." (letter B easily confused with P, D, or T on poor audio)',
+   risk:"high",doms:["Port Operations","Traffic Organisation"]},
+
+  // ── THEME 6: Communication Codes (2) ──
+  {id:32,t:6,n:"6.1",name:"VHF Channel Designation",
+   rule:"State channels as 'CHANNEL' followed by the number in spoken SMCP form: Channel 16 = 'CHANNEL ONE-SIX'.",
+   ok:'"Keep listening on channel ONE-TWO and channel ONE-SIX."',
+   ng:'"Stay on 12 and 16." (channel numbers not spoken in SMCP form)',
+   risk:"high",doms:["Traffic Organisation","Emergency Response"]},
+  {id:33,t:6,n:"6.2",name:"DSC Category Classification",
+   rule:"DSC calls must use the correct category: Distress (grave danger), Urgency (person/vessel in difficulty), Safety (nav/met warning), Routine (all other).",
+   ok:'"DSC Distress alert transmitted on channel SEVEN ZERO."',
+   ng:'Transmitting a medical urgency as a routine call, or omitting DSC entirely for an emergency.',
+   risk:"critical",doms:["Emergency Response","Coordinated SAR Operations"]},
+
+  // ── THEME 7: Communication Style (4) ──
+  {id:34,t:7,n:"7.1",name:"Brevity",
+   rule:"Transmissions must be as short as possible while conveying all necessary information. Prepare what you will say before keying the microphone.",
+   ok:'"MV Seabass, this is Koper Traffic. Anchoring position changed to Bravo THREE due to cargo class. OVER."',
+   ng:'"Um, MV Seabass, I need to tell you about your anchoring position, because, well, we looked at your cargo and, you know… OVER."',
+   risk:"advisory",doms:["Traffic Organisation","Port Operations"]},
+  {id:35,t:7,n:"7.2",name:"Clarity of Pronunciation",
+   rule:"Speak clearly at a moderate pace. Separate each digit and each letter. Do not trail off or rush.",
+   ok:'"FIFE — ZERO — FOUR — EIGHT — TWO kilograms." (each digit separated)',
+   ng:'"50482 kilograms." (spoken rapidly as a number, not as individual digits)',
+   risk:"high",doms:["Traffic Organisation","Emergency Response"]},
+  {id:36,t:7,n:"7.3",name:"Plain Language",
+   rule:"Use simple, common vocabulary from the SMCP glossary. Avoid unnecessarily technical or formal phrasing.",
+   ok:'"Vessel is dragging anchor. OVER."',
+   ng:'"Vessel is experiencing anchor drag due to adverse meteorological conditions." (jargon beyond SMCP)',
+   risk:"advisory",doms:["Traffic Organisation","Navigational Assistance"]},
+  {id:37,t:7,n:"7.4",name:"Standardised Vocabulary",
+   rule:"Use only SMCP-approved terms for navigational status, weather, cargo, and operational descriptions.",
+   ok:'"Cargo class THREE — dangerous goods. Quantity SEVEN ZERO FOUR EIGHT TWO kilograms."',
+   ng:'"We have some flammable stuff on board, about 70 thousand kilos." (non-standard, imprecise)',
+   risk:"high",doms:["Traffic Organisation","Port Operations"]}
+];
+
+const THEMES = [
+  {id:1,name:"Message Structure",count:5,icon:"📋",
+   basic:"Learn the fundamental format of a VHF exchange: how to open, structure, and close a call.",
+   advanced:"Apply message structure in multi-part exchanges including position reporting and sequenced information.",
+   obj:"Correctly open and close a VHF call, structure a message body, and format position data to SMCP standards.",
+   kp:[["Opening call","[Station called] THIS IS [calling station]. E.g., Koper Traffic, this is MV Seabass, OVER."],
+       ["Station identification","Both parties state name/call sign at start of each transmission"],
+       ["Position format","Degrees + minutes + tenths + cardinal direction, spoken digit by digit"],
+       ["Closing","Use OUT to end — never OVER AND OUT"]],
+   link:"<em>Entering VTS Sector (Slovenia)</em> — observe how MRCC establishes contact and requests vessel data before providing instructions."},
+  {id:2,name:"Message Markers",count:7,icon:"🚨",
+   basic:"Understand when and how to use MAYDAY, PAN-PAN, SÉCURITÉ, OVER, OUT, ROGER, and WILCO.",
+   advanced:"Distinguish distress from urgency in complex scenarios; correct misuse patterns in real transcripts.",
+   obj:"Select and apply all 7 message markers correctly across routine, urgency, and distress communication contexts.",
+   kp:[["MAYDAY","Grave/imminent danger — spoken three times"],
+       ["PAN-PAN","Urgency — person or vessel in difficulty"],
+       ["SÉCURITÉ","Navigational or meteorological warning"],
+       ["OVER","Invites a reply — not used to close"],
+       ["OUT","Ends the exchange — no reply expected"],
+       ["ROGER","Message received and understood — not 'yes'"],
+       ["WILCO","Will comply with the instruction given"]],
+   link:"<em>Vessel Adrift (Norway)</em> — identify the correct marker for the OOW when reporting dragging anchor and declining assistance."},
+  {id:3,name:"Sentence Structure",count:4,icon:"📝",
+   basic:"Use imperative mood, active voice, single-clause sentences, and correct numeral forms.",
+   advanced:"Rewrite compound sentences; apply three-digit bearings and four-figure time groups in context.",
+   obj:"Construct SMCP-compliant sentences: imperative, active, single-clause, with SMCP numeral forms for bearing/time/speed.",
+   kp:[["Imperative","Proceed to berth 3. — Not: You should proceed to berth 3."],
+       ["Active voice","VTS authorises departure. — Not: Departure has been authorised."],
+       ["Single clause","Split compound clauses into separate transmissions"],
+       ["Spoken numerals","FIFE knots · ZERO NINER ZERO degrees · Channel ONE-SIX"]],
+   link:"<em>Speed Limit (Slovenia)</em> — observe how the Harbour Master breaks position data into separately spoken phrases."},
+  {id:4,name:"Unrecommended Practices",count:7,icon:"⚠️",
+   basic:"Recognise what not to say: slang, mixed language, ambiguous pronouns, superfluous transmissions.",
+   advanced:"Identify unrecommended practices in real transcripts and produce SMCP-compliant replacements.",
+   obj:"Identify and avoid all 7 unrecommended practices in operational VHF maritime communication.",
+   kp:[["No small talk","Working channels are for operational communication only"],
+       ["No slang","'Come again?' → SAY AGAIN"],
+       ["No mixed language","Maintain agreed language throughout the exchange"],
+       ["Vessel name — not pronouns","'MV Codfish is…' not 'She is…'"],
+       ["No unofficial abbreviations","Spell out estimated time of arrival — do not say ETA"]],
+   link:"<em>Traffic Information (Croatia)</em> — the OOW must explain changed intentions clearly, avoiding ambiguous pronouns."},
+  {id:5,name:"Prowords & Preventing Ambiguity",count:8,icon:"🔤",
+   basic:"Learn SAY AGAIN, READ BACK, CONFIRM, AFFIRMATIVE, and phonetic alphabet usage.",
+   advanced:"Apply NEGATIVE READBACK; distinguish CONFIRM/AFFIRMATIVE; use phonetic alphabet for critical identifiers.",
+   obj:"Prevent communication errors by applying all 8 proword and anti-ambiguity conventions in context.",
+   kp:[["SAY AGAIN (not REPEAT)","Request that information be resent"],
+       ["READ BACK","Receiver repeats safety-critical information; originator confirms"],
+       ["CONFIRM vs AFFIRMATIVE","CONFIRM = verify this information; AFFIRMATIVE = yes"],
+       ["NEGATIVE READBACK","NEGATIVE + correct information when readback is wrong"],
+       ["Phonetic alphabet","Alpha, Bravo, Charlie — for characters that sound similar over radio"]],
+   link:"<em>Anchoring I (Slovenia)</em> — Harbour Master requests READ BACK of coordinates and must issue NEGATIVE READBACK when the vessel gives incorrect longitude."},
+  {id:6,name:"Communication Codes",count:2,icon:"📡",
+   basic:"Understand VHF channel designation and DSC category classification.",
+   advanced:"Select the correct DSC category; state channel numbers in SMCP spoken form in complex multi-channel exchanges.",
+   obj:"Apply correct VHF channel designation and DSC categories across routine, urgent, and distress contexts.",
+   kp:[["Channel format","CHANNEL ONE-SIX — not just '16'"],
+       ["DSC Distress","Channel SEVEN ZERO — grave and imminent danger"],
+       ["DSC Urgency","PAN-PAN — person or vessel in difficulty"],
+       ["DSC Safety","SÉCURITÉ — navigational or meteorological warning"],
+       ["DSC Routine","All other operational communications"]],
+   link:"<em>Vessel Adrift (Norway)</em> — determine which DSC category should precede the communication and why."},
+  {id:7,name:"Communication Style",count:4,icon:"🎙️",
+   basic:"Apply brevity, clarity, plain language, and standardised vocabulary.",
+   advanced:"Evaluate transmissions for style compliance; rewrite using SMCP glossary terms and correct numeral pronunciation.",
+   obj:"Apply the four communication style principles to produce brief, clear, plain, and standardised VHF transmissions.",
+   kp:[["Brevity","Prepare what you will say before keying the microphone"],
+       ["Clarity","Speak at moderate pace; separate digits and letters"],
+       ["Plain language","Simple, common words from the SMCP glossary"],
+       ["Standardised vocabulary","SMCP-approved terms for cargo, weather, navigational status"]],
+   link:"<em>Approaching Port (Sweden)</em> — note how the VTSO delivers traffic information concisely without omitting necessary detail."}
+];
+
+const SCENS = [
+  {id:1,reg:"Slovenia",name:"Speed Limit",iala:"Port Operations",
+   desc:"MV Seabass calls Koper Harbour Master to ask about the speed limit in port. This scenario focuses on opening call format, position data, READ BACK procedures, and NEGATIVE READBACK.",
+   par:"Harbour Master Operator / Officer on the Bridge",
+   steps:[
+    {role:"Ship (OOW)",ctx:"Call Koper Harbour Master. Your call sign is ZE57W. Establish contact.",
+     opts:["Koper Harbour Master, this is MV Seabass, call sign Zulu Echo FIFE SEVEN Whiskey. OVER.",
+           "Hello? Speed limit question — can anyone help? OVER.",
+           "This is the ship near Koper. We need to know the speed limit. OVER.",
+           "Koper Traffic, MV Seabass. Speed limit?"],
+     ok:0,fb:"<strong>✓ Correct.</strong> The call opens with [Station called] THIS IS [calling station + call sign]. OVER invites a reply. Variables: <em>1.1 Opening Call Format · 2.4 OVER · 5.8 Phonetic Alphabet</em>"},
+    {role:"Harbour Master",ctx:"Answer the call. Provide speed limit (6 knots) and port limit longitude (013°40'E). Ask if the ship received the information.",
+     opts:["MV Seabass, this is Koper Harbour Master. Maximum speed SIX knots eastward of ZERO ONE THREE degrees FOUR ZERO minutes EAST. Do you read? OVER.",
+           "Yeah, speed is 6 knots somewhere around here. Got it? OVER.",
+           "Speed limit six. Position 13.40 east. OVER.",
+           "The speed in this port is 6 knots and the longitude is 013°40' east, ok? OVER."],
+     ok:0,fb:"<strong>✓ Correct.</strong> Full station identification, SMCP numeral form for speed and position, and confirmation request. Variables: <em>1.2 Station ID · 3.4 Spoken Numerals · 1.4 Position Format</em>"},
+    {role:"Ship (OOW)",ctx:"The connection was poor. Ask the Harbour Master to repeat the longitude.",
+     opts:["Say again the longitude. OVER.",
+           "Repeat the longitude, please. OVER.",
+           "What was that again? OVER.",
+           "Can you come again with that longitude? OVER."],
+     ok:0,fb:"<strong>✓ Correct.</strong> SAY AGAIN is the SMCP proword for requesting repetition. REPEAT is a gunnery term. Options B, C, and D use either incorrect prowords or informal language. Variable: <em>5.2 SAY AGAIN vs REPEAT</em>"},
+    {role:"Ship (OOW)",ctx:"The Harbour Master repeated the longitude. Read back the position and confirm understanding.",
+     opts:["Eastward from ZERO ONE THREE degrees FOUR ZERO minutes EAST, maximum speed SIX knots. Is this correct? OVER.",
+           "Eastward from that position the speed must be at least SIX knots. OVER.",
+           "Got it — 13.40 east, 6 knots. OVER.",
+           "Speed is 6 knots or more from 013°40'E. Confirmed? OVER."],
+     ok:0,fb:"<strong>✓ Correct.</strong> This is a READ BACK of safety-critical information. Note: option B states 'at least 6 knots' — an incorrect readback. The correct limit is a maximum of 6 knots. Variable: <em>5.3 READ BACK · 5.7 NEGATIVE READBACK (the Harbour Master must correct option B)</em>"}
+   ]},
+  {id:2,reg:"Slovenia",name:"Entering VTS Sector",iala:"Traffic Organisation",
+   desc:"Koper MRCC contacts MV Seabass as she enters Sector 5 of the Adriatic Reporting System on channel 12. Covers station identification, time format, cargo reporting, and spoken numerals.",
+   par:"MRCC Operator / Officer on the Bridge",
+   steps:[
+    {role:"MRCC Operator",ctx:"Call MV Seabass entering Sector 5 on channel 12.",
+     opts:["MV Seabass, this is Koper MRCC on channel ONE-TWO. OVER.",
+           "MAYDAY MAYDAY MAYDAY, MV Seabass, this is Koper MRCC. OVER.",
+           "Ship entering Sector 5, please respond. OVER.",
+           "Seabass, MRCC here. OVER."],
+     ok:0,fb:"<strong>✓ Correct.</strong> For a routine VTS call, use vessel name + THIS IS + calling station. The triple repetition (MAYDAY) is for distress only. Variables: <em>1.1 Opening Call Format · 6.2 DSC Category</em>"},
+    {role:"Ship (OOW)",ctx:"Answer the call. Report ETA to Koper pilot station: 15:45.",
+     opts:["MV Seabass. Estimated time of arrival pilot station: ONE FIFE FOUR FIFE. OVER.",
+           "This is the ship. ETA 15:45. OVER.",
+           "We will be there around quarter to four. OVER.",
+           "MV Seabass. ETA about 1545. OVER."],
+     ok:0,fb:"<strong>✓ Correct.</strong> Identify your vessel, give full 'estimated time of arrival', and use four-figure SMCP numeral form: ONE FIFE FOUR FIFE. Variables: <em>1.2 Station ID · 5.5 Time Format · 4.2 Non-SMCP Abbreviations</em>"},
+    {role:"Ship (OOW)",ctx:"MRCC asks about dangerous goods. Report cargo class 3, quantity 70,482 kg.",
+     opts:["Cargo class THREE. Quantity SEVEN ZERO FOUR EIGHT TWO kilograms. OVER.",
+           "We have some flammable stuff, about 70 thousand kilos. OVER.",
+           "Dangerous goods class three, quantity 70482 kg. OVER.",
+           "Class 3 dangerous cargo, seventy thousand kilos. OVER."],
+     ok:0,fb:"<strong>✓ Correct.</strong> 'Cargo class THREE' is SMCP-standard terminology. Each digit of the quantity spoken individually. Variables: <em>3.4 Spoken Numerals · 7.4 Standardised Vocabulary · 7.3 Plain Language</em>"}
+   ]},
+  {id:3,reg:"Norway",name:"Vessel Adrift",iala:"Emergency Response",
+   desc:"VTS detects MV Codfish moving irregularly on AIS, indicating possible dragging anchor. This scenario covers emergency communication, vessel identification, and the use of correct message markers.",
+   par:"VTS Operator / Officer of the Watch",
+   steps:[
+    {role:"VTS Operator",ctx:"You notice MV Codfish appears to be adrift or dragging anchor on AIS. Call the vessel and ask if they need assistance.",
+     opts:["MV Codfish, this is Vessel Traffic Services. You appear adrift or dragging anchor. Do you require assistance? OVER.",
+           "Codfish, you're moving weird on AIS. Are you okay? OVER.",
+           "MV Codfish, it seems like you might be having issues — what's happening? OVER.",
+           "This is VTS. The ship Codfish is dragging. Need help? OVER."],
+     ok:0,fb:"<strong>✓ Correct.</strong> Full vessel and station identification, plain SMCP language, direct question. Option B uses slang ('moving weird') — an unrecommended practice. Variables: <em>1.1 Opening Format · 4.3 Informal Language · 7.3 Plain Language</em>"},
+    {role:"OOW (MV Codfish)",ctx:"Confirm you are dragging anchor due to strong winds. Engines are running, you are regaining control, and you do not need assistance at this time.",
+     opts:["MV Codfish. Confirmed dragging anchor — strong winds. Engines running. Regaining control. Assistance not required at this time. OVER.",
+           "Yeah, we're adrift, big winds, it's fine — we got this. OVER.",
+           "This is Codfish. She is dragging due to weather. Do not need help. OVER.",
+           "MV Codfish. We are in trouble but working on it. Winds are causing problems. Engines on. OVER."],
+     ok:0,fb:"<strong>✓ Correct.</strong> Vessel identifies itself, delivers a clear factual report, confirms engines running, and declines assistance with 'at this time' — standard SMCP qualification. Option C uses 'she' — ambiguous pronoun when the vessel is addressing itself. Variables: <em>1.2 Station ID · 4.5 Ambiguous Pronouns · 4.7 'We' Without Identification</em>"}
+   ]},
+  {id:4,reg:"Finland",name:"Pilotage",iala:"Port Operations",
+   desc:"MV Salmon contacts VTS with ETA one hour to pilot boarding position. Covers station identification, instruction format, channel designation, and standardised vocabulary.",
+   par:"VTS Operator / Officer of the Watch",
+   steps:[
+    {role:"OOW (MV Salmon)",ctx:"Contact the VTS centre before entering the VTS area. ETA: 1 hour to pilot boarding position. Report no deficiencies.",
+     opts:["VTS, this is motor vessel Salmon. Estimated time of arrival pilot boarding position SIX ZERO minutes. No deficiencies on board. OVER.",
+           "Hello VTS, MV Salmon here — we arrive in about an hour, all good. OVER.",
+           "This is Salmon. ETA 1 hour. We're fine. OVER.",
+           "VTS station, Salmon calling. ETA 60 minutes, OK. OVER."],
+     ok:0,fb:"<strong>✓ Correct.</strong> Full vessel designation ('motor vessel'), SMCP time form (SIX ZERO minutes), and 'no deficiencies on board' is standard SMCP phrasing. Variables: <em>1.2 Station ID · 3.4 Spoken Numerals · 7.4 Standardised Vocabulary</em>"},
+    {role:"VTS Operator",ctx:"Provide instructions: keep listening on channel 47 and 16, contact pilot on channel 13, boarding speed 6 knots, pilot ladder 2 metres above water.",
+     opts:["MV Salmon, this is VTS. Keep listening on channel FOUR-SEVEN and channel ONE-SIX. Contact pilot on channel ONE-THREE. Boarding speed SIX knots. Pilot ladder TWO metres above water. OVER.",
+           "Salmon, VTS. Channels 47 and 16. Pilot on 13. Speed 6. Ladder at 2 metres. OVER.",
+           "MV Salmon, you should listen on 47 and 16, and call the pilot on 13. Speed should be 6 knots. Put the ladder 2 metres up. OVER.",
+           "MV Salmon, VTS. All understood. Stand by for pilot. OVER."],
+     ok:0,fb:"<strong>✓ Correct.</strong> Each instruction uses imperative mood; channel numbers spoken as SMCP (FOUR-SEVEN, ONE-SIX, ONE-THREE); all values in SMCP numeral form. Option C uses 'you should' — not imperative. Variables: <em>6.1 Channel Designation · 3.1 Imperative Mood · 3.4 Spoken Numerals</em>"}
+   ]},
+  {id:5,reg:"Croatia",name:"Traffic Information",iala:"Navigational Assistance",
+   desc:"VTS contacts MV Dentex, which has changed course north — contrary to the vessel's earlier stated intentions. Covers ambiguous pronouns, plain language, and intentions reporting.",
+   par:"VTS Operator / Officer on the Bridge",
+   steps:[
+    {role:"VTS Operator",ctx:"MV Dentex is heading north, contrary to earlier communicated intentions. Call the vessel and ask about current intentions.",
+     opts:["MV Dentex, this is VTS. You are now proceeding north, contrary to previously communicated intentions. What are your intentions? OVER.",
+           "Dentex, VTS. You went north. Why? OVER.",
+           "MV Dentex, this is VTS. She is going north not south. What is happening? OVER.",
+           "Why are you going north? This is VTS. OVER."],
+     ok:0,fb:"<strong>✓ Correct.</strong> Clear opening, factual observation, direct question. Option C uses 'she' when addressing the vessel directly — ambiguous pronoun. Option D omits station identification before the question. Variables: <em>4.5 Ambiguous Pronouns · 1.1 Opening Format</em>"},
+    {role:"OOW (MV Dentex)",ctx:"Explain that northward drift was caused by bad weather. When weather improves, you will continue south to your port of destination.",
+     opts:["MV Dentex. Course change to north due to adverse weather. When conditions improve, will continue south to port of destination. OVER.",
+           "Dentex here. Bad weather made us go north. We'll go back when it's better. OVER.",
+           "This is Dentex. She was blown north by weather. Going south again later. OVER.",
+           "MV Dentex. Wind forced us north. Plan to return south at approximately ZERO FOUR ZERO ZERO. OVER."],
+     ok:0,fb:"<strong>✓ Correct.</strong> Vessel identifies itself, provides clear factual explanation, states future intentions in SMCP plain language. Option C uses 'she' — ambiguous pronoun when the vessel refers to itself. Variables: <em>1.2 Station ID · 7.3 Plain Language · 4.5 Ambiguous Pronouns</em>"}
+   ]},
+  {id:6,reg:"Norway",name:"Entering VTS Area",iala:"Traffic Organisation",
+   desc:"MV Codfish contacts VTS when entering the VTS area from the SW. Covers ETA reporting, pilot confirmation, and asking for instructions on how to proceed.",
+   par:"VTS Operator / Officer of the Watch",
+   steps:[
+    {role:"OOW (MV Codfish)",ctx:"Contact VTS on entering the VTS area. You are approaching from the SW, bound for pilot station. Pilot is confirmed. Ask for instructions on whether to slow down or proceed at speed.",
+     opts:["VTS, this is MV Codfish. Entering VTS area from the SOUTH WEST, bound for pilot station. Pilot confirmed. Request instructions — slow down for on-time arrival or proceed and wait at station? OVER.",
+           "VTS, Codfish here. We're coming from the south west and going to get the pilot. What do we do? OVER.",
+           "This is MV Codfish. We have a pilot at some time. Coming from south west. OVER.",
+           "MV Codfish to VTS. Approaching from SW. Pilot confirmed. What should we do? OVER."],
+     ok:0,fb:"<strong>✓ Correct.</strong> Full station identification, direction of approach given in full words (SOUTH WEST), clear statement of situation, and a specific well-formed question. Option B uses informal language ('what do we do?'). Variables: <em>1.1 Opening Format · 7.3 Plain Language · 1.3 Message Body Organisation</em>"},
+    {role:"VTS Operator",ctx:"Instruct the vessel to slow down to arrive close to the confirmed pilot time. Once at the station, proceed inwards.",
+     opts:["MV Codfish, this is VTS. Reduce speed to arrive at pilot station close to confirmed pilot time. On arrival at station, proceed inwards. OVER.",
+           "Codfish, VTS. Slow down a bit, then come in when you get there. OVER.",
+           "MV Codfish, you should reduce speed and then proceed when at the pilot station. OVER.",
+           "MV Codfish, VTS. Speed up and wait at the station. OVER."],
+     ok:0,fb:"<strong>✓ Correct.</strong> Imperative mood ('Reduce speed', 'proceed inwards'), clear and unambiguous instructions in two separate clauses. Option B uses informal language. Option C uses 'you should' — not imperative. Variables: <em>3.1 Imperative Mood · 3.3 Single-Clause Sentences · 7.1 Brevity</em>"}
+   ]}
+];
+
+const QS = [
+  {th:"Message Structure",
+   q:"A vessel calls a VTS centre. Which opening is SMCP-compliant?",
+   opts:["Koper Traffic, this is MV Seabass. OVER.",
+         "Hello? Can anyone hear me?",
+         "MV Seabass calling — speed question.",
+         "Traffic, ship here. OVER."],
+   ok:0,ex:"The call must include [Station called] THIS IS [your station], followed by OVER."},
+  {th:"Message Markers",
+   q:"Which signal is correct when a vessel is dragging anchor and in danger of grounding immediately?",
+   opts:["MAYDAY MAYDAY MAYDAY",
+         "PAN-PAN PAN-PAN PAN-PAN",
+         "SÉCURITÉ SÉCURITÉ SÉCURITÉ",
+         "SECURITE followed by MAYDAY"],
+   ok:0,ex:"MAYDAY is used for grave and imminent danger. A vessel about to ground faces grave and imminent danger."},
+  {th:"Sentence Structure",
+   q:"How should the bearing 270° be spoken in SMCP?",
+   opts:["TWO SEVEN ZERO degrees",
+         "270 degrees",
+         "West",
+         "Two hundred and seventy degrees"],
+   ok:0,ex:"All compass bearings are spoken as three-digit groups: TWO SEVEN ZERO."},
+  {th:"Prowords & Ambiguity",
+   q:"A vessel reads back a position incorrectly. What must the VTS operator transmit?",
+   opts:["NEGATIVE followed by the correct position",
+         "ROGER and then repeat the position",
+         "SAY AGAIN",
+         "WILCO"],
+   ok:0,ex:"The NEGATIVE READBACK procedure: NEGATIVE, then the correct information, then OVER."},
+  {th:"Unrecommended Practices",
+   q:"Which response correctly asks a vessel to repeat information?",
+   opts:["Say again your ETA. OVER.",
+         "Repeat your ETA. OVER.",
+         "Come again with the ETA?",
+         "What was that again?"],
+   ok:0,ex:"SAY AGAIN is the SMCP proword for requesting repetition. REPEAT is a gunnery term. Options C and D are informal."},
+  {th:"Communication Codes",
+   q:"How is VHF channel 16 correctly stated in a spoken SMCP transmission?",
+   opts:["Channel ONE-SIX",
+         "Channel 16",
+         "Sixteen",
+         "Channel one six"],
+   ok:0,ex:"Channels are spoken as CHANNEL followed by the number in SMCP spoken form: ONE-SIX."},
+  {th:"Message Markers",
+   q:"What does WILCO mean in VHF radio communication?",
+   opts:["I have received your message and will comply",
+         "Message received and understood",
+         "I do not understand your message",
+         "The other party should comply"],
+   ok:0,ex:"WILCO = Will Comply. Used only when acknowledging an instruction, not information (ROGER handles information)."},
+  {th:"Sentence Structure",
+   q:"Which sentence correctly uses the SMCP imperative mood?",
+   opts:["Proceed to anchorage position Bravo THREE.",
+         "You should proceed to anchorage position Bravo THREE.",
+         "Can you go to Bravo THREE?",
+         "The vessel is requested to proceed to Bravo THREE."],
+   ok:0,ex:"The imperative is direct: 'Proceed to…' No subject, no auxiliary modal (should/can), no passive construction."},
+  {th:"Unrecommended Practices",
+   q:"Which transmission is SMCP-compliant when reporting a vessel's movement?",
+   opts:["MV Codfish is dragging anchor.",
+         "She is dragging anchor.",
+         "The ship is dragging.",
+         "It is dragging anchor."],
+   ok:0,ex:"Always use the vessel name. 'She', 'it', 'the ship' are ambiguous when multiple vessels are present."},
+  {th:"Communication Style",
+   q:"A Harbour Master gives a port limit position. Which transmission is correct?",
+   opts:["ZERO ONE THREE degrees FOUR ZERO minutes EAST.",
+         "013° 40' E.",
+         "13 point 4 East.",
+         "Somewhere around 013 East."],
+   ok:0,ex:"Positions must be stated in SMCP spoken numeral form: degrees and minutes spoken as separate digit groups."},
+  {th:"Prowords & Ambiguity",
+   q:"Which is the correct use of CONFIRM?",
+   opts:["Confirm: maximum speed SIX knots. OVER.",
+         "Confirm, yes. OVER.",
+         "Confirmed. OVER.",
+         "We are confirming we will proceed."],
+   ok:0,ex:"CONFIRM is a request to verify a specific piece of information. It is followed by the information to be confirmed and OVER."},
+  {th:"Message Structure",
+   q:"How should a completed VHF exchange be correctly terminated?",
+   opts:["Koper Harbour Master, this is MV Seabass. OUT.",
+         "Koper Harbour Master, this is MV Seabass. OVER AND OUT.",
+         "MV Seabass signing off. OUT.",
+         "OUT. This is MV Seabass."],
+   ok:0,ex:"Use OUT to close an exchange. OVER AND OUT is non-standard — OVER and OUT are mutually exclusive prowords."}
+];
+
+// ════════════════════════════════════════════════════════════
+//  STATE
+// ════════════════════════════════════════════════════════════
+let libFilter='all', level='basic', activeTheme=null, activeScen=null;
+let qIdx=0, qScore=0;
+const tScores={};
+QS.forEach(q=>{if(!tScores[q.th])tScores[q.th]={c:0,t:0};tScores[q.th].t++;});
+
+// ════════════════════════════════════════════════════════════
+//  LIBRARY
+// ════════════════════════════════════════════════════════════
+function renderLib(){
+  const q=document.getElementById('srch').value.toLowerCase();
+  const filtered=VARS.filter(v=>{
+    const mf=libFilter==='all'||v.t==libFilter;
+    const ms=!q||v.name.toLowerCase().includes(q)||v.rule.toLowerCase().includes(q)||v.ok.toLowerCase().includes(q)||v.ng.toLowerCase().includes(q);
+    return mf&&ms;
+  });
+  const rk=r=>r==='critical'?'bc':r==='high'?'bh':'ba';
+  const rl=r=>r.charAt(0).toUpperCase()+r.slice(1);
+  document.getElementById('vgrid').innerHTML=filtered.map(v=>`
+    <div class="vc">
+      <div class="vh">
+        <div style="display:flex;align-items:center;flex:1;gap:6px">
+          <div class="vnum">${v.n.split('.')[1]}</div>
+          <span class="vname">${v.n} ${v.name}</span>
+        </div>
+        <div class="vbadges">
+          <span class="badge ${rk(v.risk)}">${rl(v.risk)}</span>
+          ${v.doms.map(d=>`<span class="dom">${d}</span>`).join('')}
+        </div>
+      </div>
+      <div class="vrule">${v.rule}</div>
+      <div class="exblock">
+        <div class="exok"><div class="exlbl">✓ Correct</div>${v.ok}</div>
+        <div class="exno"><div class="exlbl">✗ Avoid</div>${v.ng}</div>
+      </div>
+    </div>`).join('')||'<p style="color:#888;padding:20px;text-align:center">No variables match your search.</p>';
+}
+function setF(f,el){
+  libFilter=f;
+  document.querySelectorAll('.fchip').forEach(c=>c.classList.remove('on'));
+  el.classList.add('on');
+  renderLib();
+}
+
+// ════════════════════════════════════════════════════════════
+//  LESSONS
+// ════════════════════════════════════════════════════════════
+function renderTGrid(){
+  document.getElementById('tgrid').innerHTML=THEMES.map(t=>`
+    <div class="tcard ${activeTheme===t.id?'sel':''}" onclick="openLesson(${t.id})">
+      <div class="tnum">Theme ${t.id} · ${t.count} Variables</div>
+      <div class="tname">${t.icon} ${t.name}</div>
+      <div class="tmeta">${level==='basic'?t.basic:t.advanced}</div>
+    </div>`).join('');
+}
+function setLvl(l){
+  level=l;
+  document.getElementById('lb').classList.toggle('on',l==='basic');
+  document.getElementById('la').classList.toggle('on',l==='advanced');
+  renderTGrid();
+  if(activeTheme)openLesson(activeTheme);
+}
+function openLesson(id){
+  activeTheme=id;
+  renderTGrid();
+  const t=THEMES.find(x=>x.id===id);
+  const vs=VARS.filter(v=>v.t===id);
+  const rk=r=>r==='critical'?'bc':r==='high'?'bh':'ba';
+  const rl=r=>r.charAt(0).toUpperCase()+r.slice(1);
+  const p=document.getElementById('lpanel');
+  p.classList.add('on');
+  p.innerHTML=`
+    <div style="display:flex;align-items:center;justify-content:space-between;margin-bottom:11px;flex-wrap:wrap;gap:7px">
+      <h3>${t.icon} Theme ${t.id}: ${t.name}</h3>
+      <span style="font-size:11.5px;background:#eef3fb;padding:3px 10px;border-radius:7px;color:var(--navy);font-weight:700">${t.count} variables · ${level.charAt(0).toUpperCase()+level.slice(1)}</span>
+    </div>
+    <div class="obj">🎯 <strong>Learning objective:</strong> ${t.obj}</div>
+    <p style="font-size:13px;color:#444;margin-bottom:13px">${level==='basic'?t.basic:t.advanced}</p>
+    <h4 style="color:var(--navy);margin-bottom:9px;font-size:13.5px">Key Phrases &amp; Rules</h4>
+    <table class="ptbl">
+      <thead><tr><th>Phrase / Concept</th><th>SMCP Application</th></tr></thead>
+      <tbody>${t.kp.map(k=>`<tr><td><strong>${k[0]}</strong></td><td>${k[1]}</td></tr>`).join('')}</tbody>
+    </table>
+    <h4 style="color:var(--navy);margin:14px 0 9px;font-size:13.5px">Variables in This Theme</h4>
+    <div style="display:grid;gap:7px">
+      ${vs.map(v=>`
+        <div style="padding:9px 13px;border:1px solid #dde8f5;border-radius:7px;background:#fff;font-size:12.5px">
+          <div style="display:flex;align-items:center;gap:7px;flex-wrap:wrap;margin-bottom:4px">
+            <strong style="color:var(--navy)">${v.n} ${v.name}</strong>
+            <span class="badge ${rk(v.risk)}">${rl(v.risk)}</span>
+            ${v.doms.map(d=>`<span class="dom">${d}</span>`).join('')}
+          </div>
+          <div style="color:#555">${v.rule}</div>
+        </div>`).join('')}
+    </div>
+    <div style="margin-top:16px;padding:11px 14px;background:#fff8e6;border:1px solid #f0c040;border-radius:8px;font-size:12.5px">
+      📖 <strong>DigiMar Scenario Link:</strong> ${t.link}
+    </div>`;
+  p.scrollIntoView({behavior:'smooth',block:'nearest'});
+}
+
+// ════════════════════════════════════════════════════════════
+//  SCENARIO PRACTICE
+// ════════════════════════════════════════════════════════════
+function renderSsel(){
+  document.getElementById('ssel').innerHTML=SCENS.map(s=>`
+    <div class="scard ${activeScen===s.id?'on':''}" onclick="openScen(${s.id})">
+      <div class="sreg">${s.reg} · ${s.iala}</div>
+      <div class="sname">${s.name}</div>
+    </div>`).join('');
+}
+function openScen(id){
+  activeScen=id;
+  renderSsel();
+  const s=SCENS.find(x=>x.id===id);
+  const panel=document.getElementById('spanel');
+  panel.className='spanel on';
+  panel.innerHTML=`
+    <div class="sdesc">
+      <strong>${s.name}</strong> · ${s.reg}<br>
+      <span style="font-size:11.5px;color:#4a6a9a">Participants: ${s.par} · IALA V-103 Domain: ${s.iala}</span><br><br>
+      ${s.desc}
+    </div>
+    ${s.steps.map((step,i)=>`
+      <div class="dstep">
+        <div class="dsth">
+          <div class="dstn">${i+1}</div>
+          <div class="dstr">${step.role}</div>
+        </div>
+        <div class="dstc">${step.ctx}</div>
+        <div class="mcopts" id="mo-${id}-${i}">
+          ${step.opts.map((o,j)=>`<button class="mco" onclick="chkScen(${id},${i},${j})" id="mo-${id}-${i}-${j}">${o}</button>`).join('')}
+        </div>
+        <div class="fb" id="sfb-${id}-${i}"></div>
+      </div>`).join('')}
+    <div style="margin-top:14px;padding:9px 13px;background:#eef3fb;border-radius:7px;font-size:11.5px;color:#4a6a9a">
+      Source: DigiMar Erasmus+ KA2 project scenarios · Authentic VHF communications from Adriatic and Scandinavian regions
+    </div>`;
+}
+function chkScen(sid,si,oi){
+  const s=SCENS.find(x=>x.id===sid);
+  const step=s.steps[si];
+  const opts=document.querySelectorAll(`#mo-${sid}-${si} .mco`);
+  opts.forEach(o=>{o.classList.add('done');o.style.cursor='default';});
+  opts[step.ok].classList.add('ok');
+  if(oi!==step.ok)opts[oi].classList.add('no');
+  const fb=document.getElementById(`sfb-${sid}-${si}`);
+  fb.style.display='block';
+  fb.className=`fb ${oi===step.ok?'ok-fb':'no-fb'}`;
+  fb.innerHTML=step.fb;
+}
+
+// ════════════════════════════════════════════════════════════
+//  QUIZ
+// ════════════════════════════════════════════════════════════
+function renderQ(){
+  const con=document.getElementById('qcon');
+  if(qIdx>=QS.length){con.style.display='none';showRes();return;}
+  const q=QS[qIdx];
+  document.getElementById('qct').textContent=`Question ${qIdx+1} of ${QS.length}`;
+  document.getElementById('pbf').style.width=`${(qIdx/QS.length)*100}%`;
+  con.style.display='block';
+  con.innerHTML=`
+    <div class="qq">
+      <div class="qqth">Theme: ${q.th}</div>
+      <div class="qqtxt">${q.q}</div>
+      <div class="qopts">
+        ${q.opts.map((o,i)=>`<button class="qo" onclick="ansQ(${i})">${o}</button>`).join('')}
+      </div>
+      <div class="qfb" id="qfb"></div>
+    </div>
+    <button class="nxtbtn" id="nxt" onclick="nxtQ()">${qIdx<QS.length-1?'Next Question →':'See Results →'}</button>`;
+}
+function ansQ(i){
+  const q=QS[qIdx];
+  document.querySelectorAll('.qo').forEach(o=>{o.classList.add('done');o.style.cursor='default';});
+  document.querySelectorAll('.qo')[q.ok].classList.add('ok');
+  if(i!==q.ok)document.querySelectorAll('.qo')[i].classList.add('no');
+  const fb=document.getElementById('qfb');
+  fb.className=`qfb show ${i===q.ok?'c':'w'}`;
+  fb.innerHTML=`<strong>${i===q.ok?'✓ Correct!':'✗ Incorrect.'}</strong> ${q.ex}`;
+  if(i===q.ok){qScore++;tScores[q.th].c++;document.getElementById('qsc').textContent=`Score: ${qScore}`;}
+  document.getElementById('nxt').classList.add('show');
+}
+function nxtQ(){qIdx++;renderQ();}
+function showRes(){
+  document.getElementById('qres').classList.add('show');
+  document.getElementById('pbf').style.width='100%';
+  document.getElementById('qct').textContent=`Quiz complete`;
+  const pct=Math.round((qScore/QS.length)*100);
+  document.getElementById('fsc').textContent=`${qScore}/${QS.length}`;
+  document.getElementById('fsl').textContent=pct>=85?'Excellent work!':pct>=65?'Good progress!':pct>=50?'Keep practising!':'Review the library and try again';
+  document.getElementById('fsm').textContent=`You answered ${qScore} of ${QS.length} questions correctly (${pct}%). Your theme-by-theme breakdown:`;
+  const seen={};
+  document.getElementById('sbd').innerHTML=QS.filter(q=>{if(seen[q.th])return false;seen[q.th]=true;return true;})
+    .map(q=>{const ts=tScores[q.th];const c=ts.c===ts.t?'#27ae60':ts.c>0?'#d35400':'#c0392b';
+      return `<div class="sbi"><div class="sbin">${q.th}</div><div style="color:${c}">${ts.c}/${ts.t} correct</div></div>`;}).join('');
+}
+function restartQ(){
+  qIdx=0;qScore=0;
+  Object.keys(tScores).forEach(k=>{tScores[k].c=0;});
+  document.getElementById('qsc').textContent='Score: 0';
+  document.getElementById('qres').classList.remove('show');
+  document.getElementById('qcon').style.display='block';
+  renderQ();
+}
+
+// ════════════════════════════════════════════════════════════
+//  TAB SWITCHING
+// ════════════════════════════════════════════════════════════
+function swTab(tab,btn){
+  document.querySelectorAll('.tp').forEach(t=>t.classList.remove('on'));
+  document.querySelectorAll('.tb').forEach(b=>b.classList.remove('on'));
+  document.getElementById(`tp-${tab}`).classList.add('on');
+  btn.classList.add('on');
+}
+
+// ════════════════════════════════════════════════════════════
+//  INIT
+// ════════════════════════════════════════════════════════════
+renderLib();
+renderTGrid();
+renderSsel();
+renderQ();
+</script>
+</body>
+</html>

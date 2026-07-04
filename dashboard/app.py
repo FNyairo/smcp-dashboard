@@ -560,7 +560,7 @@ def render_gdpr_banner():
         </p>
         <p style="color:#4a6480;font-size:0.75rem;margin-bottom:20px;">
             Data is used solely for maritime communication compliance analysis
-            and training purposes within the DigiMar project framework.
+            and training purposes within this research project's framework.
         </p>
     </div>
     """)
@@ -656,8 +656,8 @@ def render_sidebar():
     with st.sidebar:
         html("""
         <div class="sidebar-logo">
-            <div class="sidebar-logo-mark">DigiMar</div>
-            <div class="sidebar-logo-sub">SMCP Compliance System</div>
+            <div class="sidebar-logo-mark">SMCP</div>
+            <div class="sidebar-logo-sub">Compliance System</div>
         </div>
         """)
 
@@ -1642,7 +1642,7 @@ def page_learning_module():
         '<div class="section-heading">&#128218; Learning Module</div>'
         '<div class="section-subtext">'
         'Full SMCP phrase library, lessons, scenario practice, and quiz &mdash; '
-        'DigiMar / Novia UAS &amp; TalTech MSc Maritime Digital Solutions'
+        'Maritime VHF Communication Training'
         '</div>'
         '</div>'
     )
@@ -1725,7 +1725,7 @@ def page_home():
         '<div class="page-section-header">'
         '<div class="section-heading">&#127968; SMCP Compliance Dashboard</div>'
         '<div class="section-subtext">'
-        'DigiMar &nbsp;&middot;&nbsp; Maritime VHF Communication Analysis System'
+        'Maritime VHF Communication Analysis System'
         '</div>'
         '</div>'
     )
@@ -1745,8 +1745,7 @@ def page_home():
         and theme, and generates personalised training recommendations.
       </div>
       <div style="margin-top:10px;font-size:0.72rem;color:#4a6480;">
-        TalTech MSc Maritime Digital Solutions &nbsp;&middot;&nbsp; IMLA / IMEC Research 2026
-        &nbsp;&middot;&nbsp; SpaceTime Technologies Oy
+        IMLA / IMEC Research 2026 &nbsp;&middot;&nbsp; SpaceTime Technologies Oy
       </div>
     </div>
     """)
@@ -2305,8 +2304,8 @@ def page_upload_session():
              '<div style="font-size:0.95rem;font-weight:600;color:#f39c12;margin-bottom:8px;">'
              '&#127908; Audio File — chatter.ai Pipeline</div>'
              '<div style="font-size:0.88rem;color:#c8d6e5;line-height:1.7;">'
-             f'<b>{fname}</b> will be transcribed via the <b>chatter.ai</b> ASR pipeline '
-             '(Novia UAS). Speaker diarisation, SMCP intent tagging, and navigational '
+             f'<b>{fname}</b> will be transcribed via the <b>chatter.ai</b> ASR pipeline. '
+             'Speaker diarisation, SMCP intent tagging, and navigational '
              'priority scoring are applied before compliance analysis.<br><br>'
              '<span style="color:#7a8fa6;">&#9432; chatter.ai API integration is configured '
              'by your system administrator.</span></div></div>')

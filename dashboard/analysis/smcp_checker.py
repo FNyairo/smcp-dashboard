@@ -51,8 +51,8 @@ import re
 # ═════════════════════════════════════════════════════════════════════════════
 
 # ── V1.1 ─────────────────────────────────────────────────────────────────────
-# 2026-07 fix, v1: honest-eval run against the real 2,238-turn DigiMar/Novia
-# corpus (see dashboard/eval_results_real.csv) found this rule firing on
+# 2026-07 fix, v1: honest-eval run against the real 2,238-turn annotated VHF
+# training corpus (see dashboard/eval_results_real.csv) found this rule firing on
 # almost every turn lacking a literal "THIS IS" — 808 false positives,
 # precision 0.64 despite recall ~1.00. First attempt added a "continuation
 # opener" exemption (YES/ROGER/OK/etc. at the start of a short reply). That
@@ -91,8 +91,8 @@ def _has_addressee(text):
     If THIS IS appears with nothing before it the addressee is missing.
     Emergency openers (MAYDAY, PAN PAN, SECURITE) are exempt.
 
-    KNOWN LIMITATION (found 2026-07 against the real DigiMar/Novia corpus,
-    see eval_results_real.csv): this rule's only_if guard (below, in RULES)
+    KNOWN LIMITATION (found 2026-07 against the real annotated VHF training
+    corpus, see eval_results_real.csv): this rule's only_if guard (below, in RULES)
     requires the literal string "THIS IS" to already be present before it
     evaluates anything — recall on real transcripts was 0.00 (1/379 caught)
     because most real violations skip the calling convention entirely rather
@@ -128,7 +128,7 @@ def _has_request_marker(text):
     """V2.5 — Requests / information-seeking transmissions need an SMCP message marker.
 
     2026-07 bug fix: this regex checked for the word 'ADVISE' (a verb), but the
-    real SMCP/DigiMar message marker is 'ADVICE' (a noun) — as originally
+    real SMCP message marker is 'ADVICE' (a noun) — as originally
     written the rule could never match that corpus variable at all (see
     corpus_mapping.py, mm_advice). Both forms are now matched.
     """

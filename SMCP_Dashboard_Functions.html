@@ -41,14 +41,14 @@
     --s-port: #e65100;
     --s-flag: #880e4f;
     --s-shipping: #33691e;
-    --s-digimark: #023e82;
+    --s-partners: #023e82;
   }
 
   * { box-sizing: border-box; margin: 0; padding: 0; }
 
   body {
     font-family: 'Hedvig Letters Sans', sans-serif;
-    background: url('https://digimar.si/wp-content/uploads/2025/01/Slika1-1.png') center/cover fixed;
+    background: linear-gradient(160deg, var(--navy) 0%, #041f42 100%) fixed;
     color: var(--text);
     min-height: 100vh;
   }
@@ -371,7 +371,7 @@
   .stag.port     { background: var(--s-port); }
   .stag.flag     { background: var(--s-flag); }
   .stag.shipping { background: var(--s-shipping); }
-  .stag.digimar  { background: var(--s-digimark); }
+  .stag.partners  { background: var(--s-partners); }
 
   /* ── Stakeholder Matrix View ── */
   #view-matrix { display: none; }
@@ -511,7 +511,7 @@
     <button class="btn stk-btn" data-stk="port" data-color="var(--s-port)">Port Auth.</button>
     <button class="btn stk-btn" data-stk="flag" data-color="var(--s-flag)">Flag State</button>
     <button class="btn stk-btn" data-stk="shipping" data-color="var(--s-shipping)">Shipping Co.</button>
-    <button class="btn stk-btn" data-stk="digimar" data-color="var(--s-digimark)">DigiMar</button>
+    <button class="btn stk-btn" data-stk="partners" data-color="var(--s-partners)">Research Partners</button>
     <button class="clear-btn" id="clearStk" style="display:none" onclick="clearStks()">✕ Clear</button>
   </div>
   <div class="filter-group" style="margin-left:auto; flex-wrap:nowrap;">
@@ -539,7 +539,7 @@
     <div class="legend-item" onclick="filterStk('port')"><div class="legend-dot" style="background:var(--s-port)"></div>Port Authorities</div>
     <div class="legend-item" onclick="filterStk('flag')"><div class="legend-dot" style="background:var(--s-flag)"></div>Flag State Administrations</div>
     <div class="legend-item" onclick="filterStk('shipping')"><div class="legend-dot" style="background:var(--s-shipping)"></div>Shipping Companies / Fleet Managers</div>
-    <div class="legend-item" onclick="filterStk('digimar')"><div class="legend-dot" style="background:var(--s-digimark)"></div>DigiMar / Research Partners</div>
+    <div class="legend-item" onclick="filterStk('partners')"><div class="legend-dot" style="background:var(--s-partners)"></div>Research Partners</div>
   </div>
 </div>
 
@@ -565,7 +565,7 @@
           <th>Port Auth.</th>
           <th>Flag State</th>
           <th>Shipping</th>
-          <th>DigiMar</th>
+          <th>Partners</th>
         </tr>
       </thead>
       <tbody id="matrix-body"></tbody>
@@ -594,7 +594,7 @@ const CATS = [
 const STK_LABELS = {
   cadet: 'Cadet', vts: 'VTS Op.', instructor: 'Instructor', met: 'MET',
   provider: 'VTS Prov.', port: 'Port Auth.', flag: 'Flag State',
-  shipping: 'Shipping', digimar: 'DigiMar'
+  shipping: 'Shipping', partners: 'Research Partners'
 };
 const STK_KEYS = Object.keys(STK_LABELS);
 
@@ -602,36 +602,36 @@ const FUNCTIONS = [
   // ── CAT 1: Ingestion ──
   { id:'F1.1', cat:1, title:'Audio File Upload & API Ingestion',
     desc:'Accept VHF recording files (WAV/MP3) directly or receive enhanced transcripts via chatter.ai API endpoint. Supports batch and real-time session ingestion.',
-    tags:['obj'], stk:['vts','instructor','provider','digimar'] },
+    tags:['obj'], stk:['vts','instructor','provider','partners'] },
   { id:'F1.2', cat:1, title:'Enhanced Transcript Import',
     desc:'Parse diarised transcripts from chatter.ai: speaker labels, utterance timestamps, SMCP intent tags, and navigational priority scores preserved for variable-level analysis.',
-    tags:['rq1'], stk:['digimar','instructor','provider'] },
+    tags:['rq1'], stk:['partners','instructor','provider'] },
   { id:'F1.3', cat:1, title:'Session Metadata Tagging',
     desc:'Attach operator ID, scenario type (traffic, port, SAR, pilotage), VTS centre, date, language, and training phase to each session for filtering and longitudinal analysis.',
-    tags:['obj'], stk:['instructor','provider','port','digimar'] },
+    tags:['obj'], stk:['instructor','provider','port','partners'] },
   { id:'F1.4', cat:1, title:'Data Quality Validation',
     desc:'Flag low-confidence transcriptions (Whisper confidence below threshold), incomplete diarisation, or missing SMCP intent tags before analysis proceeds.',
-    tags:['rq1'], stk:['digimar','instructor'] },
+    tags:['rq1'], stk:['partners','instructor'] },
   { id:'F1.5', cat:1, title:'GDPR Anonymisation Layer',
     desc:'Pseudonymise operator identifiers in stored data. Enforce data retention limits per GDPR Art. 5. Provide audit-ready anonymisation log.',
-    tags:['obj'], stk:['provider','port','flag','shipping','digimar'] },
+    tags:['obj'], stk:['provider','port','flag','shipping','partners'] },
 
   // ── CAT 2: Detection ──
   { id:'F2.1', cat:2, title:'37-Variable SMCP Compliance Detection',
     desc:'NLP analysis layer maps each transcribed utterance against all 37 SMCP compliance variables across 7 themes. Core RQ1 function — precision, recall, F1 evaluated against human annotators.',
-    tags:['rq1'], stk:['digimar','instructor','provider'] },
+    tags:['rq1'], stk:['partners','instructor','provider'] },
   { id:'F2.2', cat:2, title:'7-Theme Classification',
     desc:'Group detected violations by theme: Message Structure, Message Markers, Sentence Structure, Unrecommended Practices, Prowords, Communication Codes, Communication Style.',
-    tags:['rq1'], stk:['instructor','vts','cadet','digimar'] },
+    tags:['rq1'], stk:['instructor','vts','cadet','partners'] },
   { id:'F2.3', cat:2, title:'Per-Utterance Confidence Scoring',
     desc:'Assign semantic similarity confidence to each detected violation. Display confidence band (High / Medium / Low) alongside flagged utterance to support expert review.',
-    tags:['rq1'], stk:['digimar','instructor'] },
+    tags:['rq1'], stk:['partners','instructor'] },
   { id:'F2.4', cat:2, title:'Human Annotation Comparison',
     desc:'Side-by-side view comparing automated detection output against reference annotations from trained human coders. Supports inter-rater reliability calculation (Cohen\'s κ).',
-    tags:['rq1'], stk:['digimar','instructor'] },
+    tags:['rq1'], stk:['partners','instructor'] },
   { id:'F2.5', cat:2, title:'False Positive / Negative Flagging',
     desc:'Allow expert reviewers to mark system detections as false positives or missed violations. Flagged cases feed back into model evaluation and retraining pipeline.',
-    tags:['rq1','rq2'], stk:['digimar','instructor'] },
+    tags:['rq1','rq2'], stk:['partners','instructor'] },
   { id:'F2.6', cat:2, title:'Utterance-Level Compliance View',
     desc:'Interactive transcript viewer: each utterance colour-coded green (compliant) or by risk tier (red/amber/green). Click utterance to see violated variables and SMCP reference text.',
     tags:['rq1'], stk:['vts','instructor','cadet','provider'] },
@@ -642,22 +642,22 @@ const FUNCTIONS = [
   // ── CAT 3: Risk ──
   { id:'F3.1', cat:3, title:'Risk Tier Assignment (Critical / High / Advisory)',
     desc:'Automatically assign each non-compliance instance to one of three risk tiers based on the 37-variable taxonomy. Critical = safety-critical failures; High = procedural gaps; Advisory = formatting deviations.',
-    tags:['rq2'], stk:['instructor','provider','port','flag','shipping','digimar'] },
+    tags:['rq2'], stk:['instructor','provider','port','flag','shipping','partners'] },
   { id:'F3.2', cat:3, title:'IALA V-103 Domain Mapping',
     desc:'Map each detected violation to one of the five IALA V-103 competency domains: Traffic Organisation, Navigational Assistance, Port Operations, Emergency Response, Coordinated SAR.',
-    tags:['rq2'], stk:['provider','port','flag','digimar','instructor'] },
+    tags:['rq2'], stk:['provider','port','flag','partners','instructor'] },
   { id:'F3.3', cat:3, title:'Session Risk Score Aggregation',
     desc:'Calculate a composite session risk score from weighted sum of violation counts by tier. Display as numeric score with visual risk band indicator.',
     tags:['rq2'], stk:['instructor','provider','port','shipping'] },
   { id:'F3.4', cat:3, title:'Risk Heatmap (Variable × Domain)',
     desc:'2D heatmap showing frequency of violations per SMCP variable (rows) against IALA V-103 domain (columns). Supports expert review and expert validation in RQ2.',
-    tags:['rq2'], stk:['digimar','instructor','provider','port'] },
+    tags:['rq2'], stk:['partners','instructor','provider','port'] },
   { id:'F3.5', cat:3, title:'Critical Violation Alert System',
     desc:'Real-time (or post-session) alert when Critical-tier violations exceed threshold. Triggers instructor notification and blocks competency sign-off pending review.',
     tags:['rq2'], stk:['instructor','provider','port','flag'] },
   { id:'F3.6', cat:3, title:'Expert Validation Interface',
     desc:'Structured form for maritime instructors and VTS officers to review and rate risk classification assignments (Likert scale). Collects expert validation data for RQ2.',
-    tags:['rq2'], stk:['instructor','digimar','provider'] },
+    tags:['rq2'], stk:['instructor','partners','provider'] },
 
   // ── CAT 4: Visualisation ──
   { id:'F4.1', cat:4, title:'Session Compliance Summary Dashboard',
@@ -665,7 +665,7 @@ const FUNCTIONS = [
     tags:['obj'], stk:['vts','instructor','cadet','provider','port'] },
   { id:'F4.2', cat:4, title:'Variable-Level Compliance Bar Chart',
     desc:'Horizontal bar chart showing compliance rate for each of the 37 variables in a session. Colour-coded by risk tier. Click bar to see affected utterances.',
-    tags:['obj'], stk:['instructor','vts','cadet','digimar'] },
+    tags:['obj'], stk:['instructor','vts','cadet','partners'] },
   { id:'F4.3', cat:4, title:'7-Theme Radar Chart',
     desc:'Spider/radar chart displaying performance across all 7 SMCP themes simultaneously. Supports comparison between sessions or operators on a single chart.',
     tags:['obj'], stk:['cadet','vts','instructor','provider'] },
@@ -674,7 +674,7 @@ const FUNCTIONS = [
     tags:['rq2','obj'], stk:['provider','port','flag','instructor'] },
   { id:'F4.5', cat:4, title:'Annotated Transcript Viewer',
     desc:'Full session transcript with inline violation badges. Each flagged utterance shows variable ID, risk tier, and corrected SMCP phrase. Exportable as annotated PDF.',
-    tags:['obj'], stk:['vts','cadet','instructor','digimar'] },
+    tags:['obj'], stk:['vts','cadet','instructor','partners'] },
   { id:'F4.6', cat:4, title:'Operator Compliance Scorecard',
     desc:'Per-operator summary card: overall compliance rate, top 3 gap areas, training hours, improvement trend, IALA domain distribution. Printable certificate-style format.',
     tags:['obj'], stk:['cadet','vts','instructor','met','port','flag','shipping'] },
@@ -691,16 +691,16 @@ const FUNCTIONS = [
     tags:['obj'], stk:['instructor','met','provider','port'] },
   { id:'F5.3', cat:5, title:'Scenario-Type Performance Analysis',
     desc:'Filter compliance data by scenario type (SAR, pilotage, port entry, etc.) to identify whether gaps cluster around specific operational contexts.',
-    tags:['rq2'], stk:['provider','instructor','digimar','port'] },
+    tags:['rq2'], stk:['provider','instructor','partners','port'] },
   { id:'F5.4', cat:5, title:'Most Frequent Violation Patterns',
     desc:'Ranked frequency list of the most common non-compliant behaviours across a cohort or institution. Identifies systemic training gaps rather than individual errors.',
-    tags:['rq2','obj'], stk:['instructor','met','provider','digimar'] },
+    tags:['rq2','obj'], stk:['instructor','met','provider','partners'] },
   { id:'F5.5', cat:5, title:'Pre/Post Training Improvement Metrics',
     desc:'Paired comparison of compliance scores before and after a training intervention. Statistical significance test (paired t-test or Wilcoxon) included in export.',
-    tags:['rq1','rq2'], stk:['instructor','met','provider','digimar','shipping'] },
+    tags:['rq1','rq2'], stk:['instructor','met','provider','partners','shipping'] },
   { id:'F5.6', cat:5, title:'Cohort Gap Analysis for Curriculum Planning',
     desc:'Aggregated gap map across an entire cohort showing which SMCP themes and variables are most under-taught. Feed directly into MET curriculum revision cycles.',
-    tags:['obj'], stk:['met','instructor','provider','digimar'] },
+    tags:['obj'], stk:['met','instructor','provider','partners'] },
   { id:'F5.7', cat:5, title:'Fleet-Wide Compliance Monitoring',
     desc:'For shipping companies: aggregate compliance data across multiple VTS centres or training cohorts. Supports fleet-level safety management system (SMS) reporting.',
     tags:['obj'], stk:['shipping','flag','port'] },
@@ -716,14 +716,14 @@ const FUNCTIONS = [
     desc:'Conversational AI agent that simulates VTS radio exchanges. Learner types or speaks responses; chatbot evaluates SMCP compliance in real time, provides feedback by variable, and adapts difficulty to gap profile. Context-aware: drills the specific variables flagged in the compliance session.',
     tags:['chatbot','obj'], stk:['cadet','vts','instructor'] },
   { id:'F6.4', cat:6, title:'Scenario-Based Drill Recommender',
-    desc:'Select and serve specific DigiMar VHF scenarios targeting the learner\'s identified gap themes. Sequences scenarios by increasing complexity. Integrates with SMCP Learning Module scenario tab.',
+    desc:'Select and serve specific VHF scenarios targeting the learner\'s identified gap themes. Sequences scenarios by increasing complexity. Integrates with SMCP Learning Module scenario tab.',
     tags:['obj'], stk:['cadet','vts','instructor','provider'] },
   { id:'F6.5', cat:6, title:'Instructor-Assigned Remediation Pathways',
     desc:'Instructors manually assign or override the auto-generated training plan. Set deadlines, required completion thresholds, and link to specific module sections.',
     tags:['obj'], stk:['instructor','provider','met'] },
   { id:'F6.6', cat:6, title:'Learning Progress Feedback Loop',
     desc:'Sync completion data from the SMCP Learning Module back to the dashboard. Update gap profile as module activities are completed. Track whether remediation is reducing compliance failures.',
-    tags:['obj'], stk:['cadet','vts','instructor','provider','digimar'] },
+    tags:['obj'], stk:['cadet','vts','instructor','provider','partners'] },
   { id:'F6.7', cat:6, title:'Adaptive Difficulty Scaling',
     desc:'Adjust scenario complexity and chatbot challenge level dynamically based on the learner\'s running compliance history. Harder scenarios trigger when core variables are consistently mastered.',
     tags:['chatbot','obj'], stk:['cadet','vts'] },
@@ -742,8 +742,8 @@ const FUNCTIONS = [
     desc:'Operators can request export of their personal data (Art. 20) or deletion (Art. 17). Admin dashboard for data controller obligations.',
     tags:['obj'], stk:['cadet','vts','provider','flag'] },
   { id:'F7.5', cat:7, title:'Research Data Export (Anonymised)',
-    desc:'Export anonymised, aggregated compliance datasets in CSV/JSON for academic research use. Aligned with DigiMar open-science outputs and reproducible research requirements.',
-    tags:['rq1','rq2'], stk:['digimar','met'] },
+    desc:'Export anonymised, aggregated compliance datasets in CSV/JSON for academic research use. Aligned with open-science outputs and reproducible research requirements.',
+    tags:['rq1','rq2'], stk:['partners','met'] },
 ];
 
 // ────────────────────────────────────────────
@@ -950,7 +950,7 @@ document.querySelectorAll('.stk-btn').forEach(btn => {
         btn.style.color = '';
       } else {
         activeStks.add(stk);
-        const color = getComputedStyle(document.documentElement).getPropertyValue(`--s-${stk === 'digimar' ? 'digimark' : stk}`).trim() || btn.dataset.color;
+        const color = getComputedStyle(document.documentElement).getPropertyValue(`--s-${stk}`).trim() || btn.dataset.color;
         btn.classList.add('active','multi-active');
         btn.style.background = color;
         btn.style.borderColor = color;

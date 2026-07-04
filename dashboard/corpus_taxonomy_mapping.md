@@ -1,6 +1,6 @@
-# DigiMar/Novia Corpus Taxonomy -> smcp_checker.py Rule Mapping
+# Maritime VHF Corpus Taxonomy -> smcp_checker.py Rule Mapping
 
-39 real annotated variables found in `Novia test 2 - Copy.xlsx` (identical set across all 8 scenario tabs). 19 map to one of the engine's 11 implemented rules; 20 have no automatic check today.
+39 real annotated variables found in `maritime_vhf_corpus_full.xlsx` (identical set across all 8 scenario tabs). 19 map to one of the engine's 11 implemented rules; 20 have no automatic check today.
 
 | # | Corpus variable | Sub-type | Maps to | Note |
 |---|---|---|---|---|

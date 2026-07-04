@@ -1,7 +1,7 @@
 """
 eval_harness_real.py
 =====================
-Runs analysis/smcp_checker.py against the REAL human-coded DigiMar/Novia
+Runs analysis/smcp_checker.py against the REAL human-coded maritime VHF
 corpus (via gold_loader.py) and reports honest per-rule and micro-averaged
 precision / recall / F1 -- the first Article-I numbers grounded in actual
 training-session transcripts rather than the 19 hand-typed synthetic
@@ -11,7 +11,7 @@ Only the 10 rule IDs that have at least one mapped corpus variable
 (see corpus_mapping.RULE_TO_CORPUS_KEYS) can be scored. V5.1 has no gold
 correspondent in this corpus (see corpus_mapping.py) and is reported as N/A.
 
-Run:  python eval_harness_real.py "Novia test 2 - Copy.xlsx"
+Run:  python eval_harness_real.py "maritime_vhf_corpus_full.xlsx"
 """
 import csv
 import sys
@@ -60,7 +60,7 @@ def run(xlsx_path):
         return prec, rec, f1
 
     print(f"\nLoaded {len(turns)} real VTS turns from {xlsx_path}\n")
-    print("=== PER-RULE (against real DigiMar/Novia corpus) ===")
+    print("=== PER-RULE (against real maritime VHF corpus) ===")
     print(f"{'Rule':6} {'TP':>5} {'FP':>5} {'FN':>5} {'Prec':>6} {'Rec':>6} {'F1':>6}  corpus variables feeding this rule")
     TP = FP = FN = 0
     rows = []
@@ -98,5 +98,5 @@ def run(xlsx_path):
 
 
 if __name__ == "__main__":
-    path = sys.argv[1] if len(sys.argv) > 1 else "Novia test 2 - Copy.xlsx"
+    path = sys.argv[1] if len(sys.argv) > 1 else "maritime_vhf_corpus_full.xlsx"
     run(path)

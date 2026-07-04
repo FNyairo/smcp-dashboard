@@ -1,15 +1,15 @@
 """
 corpus_mapping.py
 ==================
-Reconciles the REAL DigiMar/Novia annotation taxonomy (39 variables, extracted
-directly from `Novia test 2 - Copy.xlsx`) against the 11 rules actually
+Reconciles the REAL annotated maritime VHF taxonomy (39 variables, extracted
+directly from `maritime_vhf_corpus_full.xlsx`) against the 11 rules actually
 implemented in `analysis/smcp_checker.py`.
 
 This is the ground truth taxonomy actually used by the human coders. It is
 NOT the same as `smcp_data/variables.py`, which enumerates 37 variables about
 distress/emergency procedures (MAYDAY, PAN-PAN, SECURITE, distress relay,
 ROGER/WILCO misuse, phonetic alphabet, speech rate) that do not occur anywhere
-in this corpus -- the DigiMar corpus is routine VTS <-> vessel traffic
+in this corpus -- this corpus is routine VTS <-> vessel traffic
 communication (Entering VTS area, Approaching port, Traffic info, Departure,
 Pilot, Berthing, Anchoring, Other), not emergency traffic. The two taxonomies
 happen to reuse the same-looking IDs (V1.1, V2.1, V4.2, ...) for unrelated
@@ -237,9 +237,9 @@ for v in MAPPED:
 
 def render_markdown_table():
     lines = [
-        "# DigiMar/Novia Corpus Taxonomy -> smcp_checker.py Rule Mapping",
+        "# Maritime VHF Corpus Taxonomy -> smcp_checker.py Rule Mapping",
         "",
-        f"39 real annotated variables found in `Novia test 2 - Copy.xlsx` "
+        f"39 real annotated variables found in `maritime_vhf_corpus_full.xlsx` "
         f"(identical set across all 8 scenario tabs). "
         f"{len(MAPPED)} map to one of the engine's 11 implemented rules; "
         f"{len(UNMAPPED)} have no automatic check today.",

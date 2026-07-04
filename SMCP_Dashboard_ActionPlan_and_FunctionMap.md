@@ -1,6 +1,6 @@
 # SMCP Compliance Dashboard — Function Map & Prioritized Action Plan
 
-**Prepared for:** Franklin Nyairo · MSc Maritime Digital Solutions (TalTech) · DigiMar / Novia UAS
+**Prepared for:** Franklin Nyairo
 **Target scope:** Full thesis build — 37 variables across 7 themes, rules + SentenceTransformers, IALA V-103 risk stratification, expert (SUS) validation
 **Input model:** Raw audio (chatter.ai ASR) **and** typed/spoken direct entry
 **Hosting direction:** Self-managed VPS (EU), with existing cPanel shared hosting used only as domain/front-door or for the static Learning Module
@@ -30,7 +30,7 @@ Status key: **✅ Done** (works on real data) · **🟡 Partial** (UI exists but
 | # | Function | Status | Notes |
 |---|----------|--------|-------|
 | 1 | Audio File Upload & API Ingestion | 🟡 | Upload widget exists; routes to a chatter.ai placeholder — not connected. Mic recorder library already in `requirements.txt` but unused. |
-| 2 | Enhanced Transcript Import (CSV/Excel/Word) | ✅ | Works — `test_transcript.csv` and the Novia Excel files are analysed on upload. |
+| 2 | Enhanced Transcript Import (CSV/Excel/Word) | ✅ | Works — `test_transcript.csv` and the sample Excel files are analysed on upload. |
 | 3 | Session Metadata Tagging | ✅ | Operator ID, date, scenario captured via the upload form. |
 | 4 | Data Quality Validation | 🟡 | Minimal; no schema/quality checks on incoming transcripts. |
 | 5 | GDPR Anonymisation Layer | ⛔ | Disabled. No PII redaction or anonymisation on ingest. |

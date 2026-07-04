@@ -3,7 +3,6 @@ __pycache__/
 *.py[cod]
 *.pyo
 *.pyd
-*.pyc
 .Python
 
 # ── Virtual environments ───────────────────────────────────────────────────────
@@ -53,10 +52,9 @@ maritime-speech.zip
 *.jpg
 *.jpeg
 *.png
-"Novia test 2 - Copy.xlsx"
+"maritime_vhf_corpus_full.xlsx"
 
 # ── Whole directories not needed by the app ───────────────────────────────────
-TalTech MSc Maritime Digital Solutions/
 OUTPUTS/maritime-speech/
 
 # ── OUTPUTS: only keep the HTML files the app actually uses ───────────────────

@@ -1,16 +1,16 @@
 """
 gold_loader.py
 ==============
-Converts the human-coded Novia/DigiMar gold-standard corpus
-(`Novia test 2 - Copy.xlsx`) into a flat list of VTS-operator turns with their
-gold compliance labels, ready to be scored against `analysis.smcp_checker`.
+Converts the human-coded gold-standard maritime VHF corpus
+(`maritime_vhf_corpus_full.xlsx`) into a flat list of VTS-operator turns with
+their gold compliance labels, ready to be scored against `analysis.smcp_checker`.
 
 Corpus facts established by inspection (see session notes):
-  - Canonical file: "Novia test 2 - Copy.xlsx" (8 scenario tabs, superset of
-    "Novia test 2.xlsx"; the 2 tabs common to both files are byte-identical,
-    so there is no evidence of a second/divergent coder in this pair of files
-    -- no inter-annotator-agreement computation is possible from these two
-    files alone).
+  - Canonical file: "maritime_vhf_corpus_full.xlsx" (8 scenario tabs, superset
+    of "maritime_vhf_corpus.xlsx"; the 2 tabs common to both files are
+    byte-identical, so there is no evidence of a second/divergent coder in
+    this pair of files -- no inter-annotator-agreement computation is
+    possible from these two files alone).
   - Each scenario sheet repeats the same 39-variable Expected/Observed column
     layout (row 3 = variable group, row 4 = sub-type, row 5 = Expected/Observed).
   - Compliance is only annotated for the VTS operator's turns (column C).
@@ -201,7 +201,7 @@ def load_gold_turns(xlsx_path, sheets=None, validate=True):
 
 if __name__ == "__main__":
     import sys
-    path = sys.argv[1] if len(sys.argv) > 1 else "Novia test 2 - Copy.xlsx"
+    path = sys.argv[1] if len(sys.argv) > 1 else "maritime_vhf_corpus_full.xlsx"
     turns, timing = load_gold_turns(path)
     print(f"Workbook loaded in {timing['load_seconds']}s (read_only mode).")
     print(f"Loaded {len(turns)} annotated VTS turns from {len(SCENARIO_SHEETS)} scenario sheets.")

@@ -108,7 +108,7 @@ Once deployed, check these things:
 - [ ] Visitor counter shows `1` (your own visit)
 - [ ] All 6 tabs are accessible from the sidebar
 - [ ] "Open Function Map →" card loads the embedded HTML
-- [ ] File upload works (try one of the Novia test Excel files)
+- [ ] File upload works (try one of the sample Excel files)
 
 ---
 
@@ -165,7 +165,7 @@ smcp-dashboard/                   ← repo root
 ├── OUTPUTS/
 │   ├── SMCP_Dashboard_Functions.html   ← needed by the app
 │   └── SMCP_Learning_Module.html
-├── "Novia test 2.xlsx"           ← demo upload file
+├── "maritime_vhf_corpus.xlsx"    ← demo upload file
 └── dashboard/
     ├── app.py                    ← main app (~2258 lines)
     ├── requirements.txt

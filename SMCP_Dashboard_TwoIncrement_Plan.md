@@ -41,7 +41,13 @@
 ### Input router (one pipeline, three doors)
 1. Typed entry (essentially done in MVP).
 2. Mic via `streamlit-mic-recorder`.
-3. Real audio upload → chatter.ai ASR.
+3. Real audio upload → chatter.ai ASR, including **speaker recognition**
+   (Module 4 in the client/pipeline architecture diagram — identifying
+   *who* is talking from the audio itself, e.g. vessel vs. VTS). This is
+   distinct from the lightweight text-label parsing added ahead of this
+   step (see Backlog, below) — that only reads a "VESSEL:" label a human
+   already typed; this is real diarization on the voice signal, and only
+   becomes possible once real audio input exists.
 All three converge on the identical session object.
 
 ### Real outputs
@@ -61,6 +67,31 @@ All three converge on the identical session object.
 
 LLM 26-filter pipeline, XR/gamification, adaptive difficulty, fleet-wide monitoring — as per the Action Plan's deferred list.
 
+**Emotion detection** (Module 5 in the client/pipeline architecture diagram
+— flagged there as exploratory/not-yet-built) is added to this deferred
+list as of 2026-07-10. It is a distinct, separate research direction from
+this thesis's scope (compliance/rule checking), not a natural extension of
+it, and would need its own evaluation methodology (labelled emotional
+speech data, a model choice, and a validation study) before it could be
+folded into the dashboard. Worth naming as a future research possibility,
+not committing to.
+
 ## Sequencing logic
 
 Increment 1 front-loads the two hard dependencies (real engine, real DB) that every "partial/mock" function in the Function Map is waiting on. Increment 2 is then mostly wiring, not invention.
+
+---
+
+## Backlog / Work Plan (added 2026-07-10)
+
+Small, discrete items that don't belong inside the two increments above but
+are worth tracking so they don't get lost. Ordered by what unblocks
+practice/testing soonest.
+
+| # | Item | Status | Notes |
+|---|------|--------|-------|
+| B1 | Text-label speaker parsing on transcript ingest | **Done (2026-07-10)** | `_split_speaker_label()` in `dashboard/app.py`. Reads an explicit "VESSEL:" / "STATION VTS -" label already written at the start of a line and splits it into `speaker` + `utterance`. Applied to DOCX upload (which previously discarded speaker entirely) and as a safety-net fallback for any CSV/XLSX row with an empty speaker cell. This is plain text parsing, not AI — it does not infer who is speaking from wording or tone, only from a label that's already there. |
+| B2 | Real speaker recognition from audio (Module 4) | Planned — part of Increment 2, Input router step 3 | Identifying who is talking directly from the voice signal (diarization), once real audio upload / ASR (chatter.ai) is wired in. Cannot be built against text-only input; tracked as part of the existing audio work, not a new increment. |
+| B3 | Emotion detection (Module 5) | Deferred — future research | See "Explicitly deferred" above. Separate project scope from this thesis. |
+
+

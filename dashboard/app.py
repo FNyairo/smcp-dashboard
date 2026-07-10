@@ -1,3 +1,4 @@
+import re
 import sys
 from pathlib import Path
 
@@ -2007,6 +2008,44 @@ def _format_pill(label: str, color: str, tooltip: str) -> str:
     )
 
 
+# Matches a leading "SPEAKER:" / "SPEAKER -" / "SPEAKER –" label at the start
+# of a line, e.g. "VESSEL: entering your area, over." or "STATION VTS - good
+# morning." Captures the label and the remaining utterance text separately.
+_SPEAKER_LABEL_RE = re.compile(
+    r"^\s*([A-Za-z][A-Za-z0-9 .]{0,22}?)\s*[:\-–—]\s+(.+)$"
+)
+
+
+def _split_speaker_label(text: str) -> tuple[str, str]:
+    """Text-format speaker parsing (NOT audio speaker recognition).
+
+    If ``text`` already starts with an explicit "VESSEL:" / "STATION VTS -"
+    style label — the convention used throughout this project's practice
+    scenarios — split it into (speaker, utterance). Otherwise return
+    ("", text) unchanged so callers fall back to whatever speaker value
+    (if any) they already have.
+
+    This only reads a label that a human already wrote at the start of the
+    line; it does not infer who is speaking from tone, voice, or content.
+    True speaker recognition — identifying who is talking from the audio
+    itself — is a separate, audio-side capability tracked in
+    SMCP_Dashboard_TwoIncrement_Plan.md under the Increment 2 input-router
+    work (see BACKLOG.md).
+    """
+    if not text:
+        return "", text
+    m = _SPEAKER_LABEL_RE.match(text)
+    if not m:
+        return "", text
+    label, rest = m.group(1).strip(), m.group(2).strip()
+    # Guard against false positives, e.g. a timestamp-like prefix or a
+    # full clause that happens to contain a colon — only treat this as a
+    # speaker label if it's short, like a callsign or role word.
+    if not rest or len(label.split()) > 3 or len(label) > 22:
+        return "", text
+    return label.upper(), rest
+
+
 def page_upload_session():
     import io, csv
     import pandas as pd
@@ -2137,11 +2176,29 @@ def page_upload_session():
                 if p.style.name.startswith("Heading"):
                     current_theme = txt
                 else:
-                    sheets.setdefault(current_theme, []).append({"utterance": txt})
+                    # Text-format speaker parsing: pulls "VESSEL:" / "STATION
+                    # VTS -" style labels off the front of the line instead
+                    # of discarding them. See _split_speaker_label docstring.
+                    speaker, utterance = _split_speaker_label(txt)
+                    row = {"utterance": utterance}
+                    if speaker:
+                        row["speaker"] = speaker
+                    sheets.setdefault(current_theme, []).append(row)
             rows = [dict(r, _theme=t) for t, rs in sheets.items() for r in rs]
 
     except Exception as e:
         parse_error = str(e)
+
+    # Fallback for any format (including a CSV/XLSX row with an empty
+    # speaker cell): if the utterance text itself starts with a "VESSEL:"
+    # style label, use it. Never overwrites a speaker value that's already
+    # present.
+    for _r in rows:
+        if not str(_r.get("speaker", "")).strip():
+            _sp, _utt = _split_speaker_label(str(_r.get("utterance", "")))
+            if _sp:
+                _r["speaker"] = _sp
+                _r["utterance"] = _utt
 
     if parse_error:
         html('<div class="content-card" style="margin:0 36px 24px;'

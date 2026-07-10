@@ -1,3 +1,6 @@
+import sys
+from pathlib import Path
+
 import streamlit as st
 import plotly.graph_objects as go
 import plotly.express as px
@@ -21,6 +24,24 @@ from data.sample_session import (
     TRAINING_PLAN    as _SAMPLE_TRAINING_PLAN,
 )
 
+# ── Real auth (Increment 1, step 7/8 — data.session_store already imports
+# smcp_analysis and inserts the project root onto sys.path as a side effect
+# of the import above; done again here explicitly so this doesn't depend on
+# that import ordering). ────────────────────────────────────────────────────
+_PROJECT_ROOT = Path(__file__).resolve().parent.parent
+if str(_PROJECT_ROOT) not in sys.path:
+    sys.path.insert(0, str(_PROJECT_ROOT))
+from smcp_analysis import auth as smcp_auth  # noqa: E402
+
+
+def _supabase_creds() -> tuple[str | None, str | None]:
+    """(SUPABASE_URL, SUPABASE_KEY) from secrets.toml, or (None, None)."""
+    try:
+        return st.secrets.get("SUPABASE_URL"), st.secrets.get("SUPABASE_KEY")
+    except Exception:  # no secrets file — env vars / sqlite fallback still apply
+        return None, None
+
+
 # ── Page config ───────────────────────────────────────────────────────────────
 st.set_page_config(
     page_title="SMCP Compliance Dashboard",
@@ -30,14 +51,18 @@ st.set_page_config(
 inject_css()
 html('<meta name="viewport" content="width=device-width, initial-scale=1.0">')
 
-# ── Credentials ───────────────────────────────────────────────────────────────
-USERS = {"admin": "smcp2026"}
-
 # ── Session state ─────────────────────────────────────────────────────────────
+# Increment 1, step 7/8: real auth via Supabase, no more hardcoded USERS dict
+# or always-True stub. Auth is only enforced once Supabase is actually
+# configured (session_store.backend() == "supabase") — the local SQLite
+# fallback stays open so the dashboard is still testable offline, same
+# convention as mvp/app.py.
+_auth_required = session_store.backend() == "supabase"
 _defaults = {
-    "authenticated":  True,   # LOGIN DISABLED — set False to re-enable
-    "gdpr_accepted":  True,   # GDPR BANNER DISABLED — set False to re-enable
-    "current_user":   "admin",
+    "authenticated":  not _auth_required,
+    "gdpr_accepted":  not _auth_required,
+    "auth_user":      None,      # smcp_auth.AuthUser | None
+    "current_user":   None,
     "active_page":    "Home",
     "login_error":    False,
     "login_mode":     "login",   # "login" | "reset"
@@ -45,7 +70,6 @@ _defaults = {
     "loaded_session": None,      # dict built by _build_session_data(), or None
     "session_history": [],       # list of summary records for each analysed session
     "pending_load_id": None,     # session_id to load from disk on next rerun
-    "home_view":       "home",   # "home" | "map" — sub-view within the Home page
 }
 for key, val in _defaults.items():
     if key not in st.session_state:
@@ -472,30 +496,25 @@ def render_login():
         st.checkbox("Remember me", key="remember_me")
 
         if st.button("Sign In", type="primary", use_container_width=True, key="sign_in_btn"):
-            if email in USERS and USERS[email] == password:
+            url, key = _supabase_creds()
+            try:
+                user = smcp_auth.sign_in(url, key, email.strip(), password)
+                st.session_state.auth_user     = user
                 st.session_state.authenticated = True
-                st.session_state.current_user  = email
+                st.session_state.current_user  = user.display_name or user.email
                 st.session_state.login_error   = False
                 st.session_state.login_mode    = "login"
                 st.rerun()
-            else:
+            except smcp_auth.AuthError:
                 st.session_state.login_error = True
                 st.rerun()
 
         html("""
-        <div style="display:flex;align-items:center;gap:12px;margin:10px 0;">
-            <div style="flex:1;height:1px;background:#e2e8f0;"></div>
-            <span style="font-size:0.75rem;color:#94a3b8;font-weight:500;">or</span>
-            <div style="flex:1;height:1px;background:#e2e8f0;"></div>
-        </div>
+        <p style="font-size:0.75rem;color:#94a3b8;text-align:center;margin:14px 0 4px;">
+            No account? Ask your instructor to create one for you —
+            self-signup is disabled for this pilot.
+        </p>
         """)
-
-        if st.button("Continue as Guest", use_container_width=True, key="guest_btn"):
-            st.session_state.authenticated = True
-            st.session_state.current_user  = "Guest"
-            st.session_state.login_error   = False
-            st.session_state.login_mode    = "login"
-            st.rerun()
 
         _, col_mid, _ = st.columns([2, 3, 2])
         with col_mid:
@@ -518,8 +537,13 @@ def render_login():
         """)
 
         if not st.session_state.reset_sent:
-            st.text_input("Email", placeholder="you@example.com", key="reset_email")
+            reset_email = st.text_input("Email", placeholder="you@example.com", key="reset_email")
             if st.button("Send reset link", type="primary", use_container_width=True, key="send_reset_btn"):
+                url, key = _supabase_creds()
+                try:
+                    smcp_auth.request_password_reset(url, key, reset_email.strip())
+                except smcp_auth.AuthError:
+                    pass  # never reveal whether the email exists; show the same success state
                 st.session_state.reset_sent = True
                 st.rerun()
         else:
@@ -583,6 +607,11 @@ def render_header():
         f'<span style="color:#2ecc71;">&#128228; {ls["filename"]}</span>'
         f'</div>'
     ) if ls else ""
+    auth_user = st.session_state.get("auth_user")
+    role_badge = (
+        f'<div class="header-badge">Role: <span>{auth_user.role}</span></div>'
+        if auth_user else ""
+    )
 
     html(f"""
     <div class="top-header">
@@ -599,6 +628,7 @@ def render_header():
             <div class="header-badge">
                 Operator: <span>{st.session_state.current_user or "&mdash;"}</span>
             </div>
+            {role_badge}
             <div class="header-badge">Session ID: <span>{session_id_display}</span></div>
             {session_badge_extra}
             <div class="header-badge">
@@ -613,15 +643,10 @@ def render_header():
 # SIDEBAR
 # ═════════════════════════════════════════════════════════════════════════════
 NAV_ITEMS = {
-    "Home":                     "🏠",
-    "Upload Session":           "📤",
-    "Session Overview":         "📊",
-    "Transcript Viewer":        "📄",
-    "Compliance Analysis":      "✅",
-    "Analytics":                "📈",
-    "Training Recommendations": "🎓",
-    "Learning Module":          "📚",
-    "Practice Mode":            "🎙️",
+    "Home":                "🏠",
+    "Upload Session":      "📤",
+    "Session Report":      "📊",
+    "Training & Practice": "🎓",
 }
 
 # ── Training Recommendations -> Learning Module content mapping ────────────
@@ -795,11 +820,12 @@ def render_sidebar():
 
         html("<br>")
         if st.button("&#8251;  Sign Out", key="sign_out_btn"):
-            st.session_state.authenticated  = False
-            st.session_state.gdpr_accepted  = False
+            st.session_state.authenticated  = not _auth_required
+            st.session_state.gdpr_accepted  = not _auth_required
+            st.session_state.auth_user      = None
             st.session_state.current_user   = None
             st.session_state.loaded_session = None
-            st.session_state.session_history = []   # reloaded from disk on next login
+            st.session_state.session_history = []   # reloaded from storage on next login
             st.session_state.pending_load_id = None
             st.rerun()
 
@@ -834,14 +860,39 @@ def placeholder_card(title, icon, message):
 # ═════════════════════════════════════════════════════════════════════════════
 # PAGES
 # ═════════════════════════════════════════════════════════════════════════════
-def page_session_overview():
+def page_session_report():
+    """Merged Session Overview + Compliance Analysis + Analytics.
+
+    Two-Increment Plan restructuring (2026-07): what used to be 3 separate
+    top-level tabs (Session Overview, Compliance Analysis, Analytics) is now
+    one "Session Report" page with two sub-views:
+      - This Session: single-session detail (KPI tiles, timeline, theme x
+        domain heatmap, top gaps, full violation table) -- unchanged content,
+        just relocated.
+      - Trend: longitudinal view across sessions (compliance trend line +
+        one toggleable theme/domain trend chart). The old Operator Scorecard
+        ring-metric widget and the separate Violation Frequency bar chart
+        were dropped here -- both duplicated data already shown in This
+        Session (theme/domain scores, top gaps) without adding new signal;
+        a one-line delta caption replaces the ring widget.
+    """
+    sub = st.tabs(["📊 This Session", "📈 Trend"])
+
+    with sub[0]:
+        _render_session_report_this_session()
+    with sub[1]:
+        _render_session_report_trend()
+
+
+def _render_session_report_this_session():
     SESSION_META = _get_sd("SESSION_META")
     UTTERANCES   = _get_sd("UTTERANCES")
-    DOMAIN_SCORES = _get_sd("DOMAIN_SCORES")
+    HEATMAP_DATA = _get_sd("HEATMAP_DATA")
+    VIOLATIONS   = _get_sd("VIOLATIONS")
     k = _get_sd("KPI_SUMMARY")
 
     html(f"""<div class="page-section-header">
-        <div class="section-heading">&#128202; Session Overview</div>
+        <div class="section-heading">&#128202; This Session</div>
         <div class="section-subtext">
             Real-time compliance summary &mdash;
             {SESSION_META['scenario']} &bull; {SESSION_META['vessel_name']} &bull;
@@ -868,101 +919,65 @@ def page_session_overview():
     ])
     html(f'<div class="kpi-grid">{kpis}</div>')
 
-    col_a, col_b = st.columns(2)
-
-    with col_a:
-        html('<div class="content-card"><div class="content-card-title">Session Timeline</div>')
-        _risk_color = {"Critical": "#e74c3c", "High": "#f39c12",
-                       "Advisory": "#26a7df", "OK": "#2ecc71"}
-        timeline_rows = []
-        for utt in UTTERANCES:
-            risk  = utt["violations"][0]["risk"] if utt["violations"] else "OK"
-            label = utt["violations"][0]["variable_id"] if utt["violations"] else "✓"
-            timeline_rows.append({
-                "time":    utt["time"],
-                "speaker": utt["speaker"],
-                "risk":    risk,
-                "color":   _risk_color[risk],
-                "label":   label,
-                "excerpt": utt["text"][:60] + ("…" if len(utt["text"]) > 60 else ""),
-            })
-        df_tl = pd.DataFrame(timeline_rows)
-        fig_tl = go.Figure()
-        for risk_tier, color in _risk_color.items():
-            sub = df_tl[df_tl["risk"] == risk_tier]
-            if sub.empty:
-                continue
-            fig_tl.add_trace(go.Scatter(
-                x=sub["time"],
-                y=sub["speaker"],
-                mode="markers+text",
-                marker=dict(size=14, color=color,
-                            line=dict(width=1.5, color="rgba(255,255,255,0.3)")),
-                text=sub["label"],
-                textposition="top center",
-                textfont=dict(size=9, color="#e8edf5"),
-                hovertemplate=(
-                    "<b>%{customdata[0]}</b><br>"
-                    "%{customdata[1]}<br>"
-                    "Risk: " + risk_tier + "<extra></extra>"
-                ),
-                customdata=sub[["time", "excerpt"]].values,
-                name=risk_tier,
-            ))
-        fig_tl.update_layout(
-            paper_bgcolor="rgba(0,0,0,0)",
-            plot_bgcolor="rgba(255,255,255,0.03)",
-            font=dict(color="#e8edf5", family="Hedvig Letters Sans"),
-            height=220,
-            margin=dict(l=10, r=10, t=10, b=10),
-            xaxis=dict(showgrid=False, color="#4a6480",
-                       title="", tickfont=dict(size=10)),
-            yaxis=dict(showgrid=False, color="#4a6480",
-                       title="", tickfont=dict(size=11)),
-            legend=dict(orientation="h", y=-0.25, font=dict(size=10),
-                        bgcolor="rgba(0,0,0,0)"),
-            showlegend=True,
-        )
-        st.plotly_chart(fig_tl, use_container_width=True, config={"displayModeBar": False})
-        html("</div>")
-
-    with col_b:
-        html('<div class="content-card"><div class="content-card-title">IALA V-103 Domain Compliance</div>')
-        domains = list(DOMAIN_SCORES.keys())
-        scores  = list(DOMAIN_SCORES.values())
-        colors  = ["#e74c3c" if s < 60 else "#f39c12" if s < 80 else "#2ecc71"
-                   for s in scores]
-        fig_dom = go.Figure(go.Bar(
-            x=scores,
-            y=domains,
-            orientation="h",
-            marker=dict(color=colors, line=dict(width=0)),
-            text=[f"{s:.0f}%" for s in scores],
-            textposition="outside",
-            textfont=dict(color="#e8edf5", size=12),
-            hovertemplate="<b>%{y}</b><br>Compliance: %{x:.1f}%<extra></extra>",
+    html('<div class="content-card"><div class="content-card-title">Session Timeline</div>')
+    _risk_color = {"Critical": "#e74c3c", "High": "#f39c12",
+                   "Advisory": "#26a7df", "OK": "#2ecc71"}
+    timeline_rows = []
+    for utt in UTTERANCES:
+        risk  = utt["violations"][0]["risk"] if utt["violations"] else "OK"
+        label = utt["violations"][0]["variable_id"] if utt["violations"] else "✓"
+        timeline_rows.append({
+            "time":    utt["time"],
+            "speaker": utt["speaker"],
+            "risk":    risk,
+            "color":   _risk_color[risk],
+            "label":   label,
+            "excerpt": utt["text"][:60] + ("…" if len(utt["text"]) > 60 else ""),
+        })
+    df_tl = pd.DataFrame(timeline_rows)
+    fig_tl = go.Figure()
+    for risk_tier, color in _risk_color.items():
+        sub_tl = df_tl[df_tl["risk"] == risk_tier]
+        if sub_tl.empty:
+            continue
+        fig_tl.add_trace(go.Scatter(
+            x=sub_tl["time"],
+            y=sub_tl["speaker"],
+            mode="markers+text",
+            marker=dict(size=14, color=color,
+                        line=dict(width=1.5, color="rgba(255,255,255,0.3)")),
+            text=sub_tl["label"],
+            textposition="top center",
+            textfont=dict(size=9, color="#e8edf5"),
+            hovertemplate=(
+                "<b>%{customdata[0]}</b><br>"
+                "%{customdata[1]}<br>"
+                "Risk: " + risk_tier + "<extra></extra>"
+            ),
+            customdata=sub_tl[["time", "excerpt"]].values,
+            name=risk_tier,
         ))
-        fig_dom.update_layout(
-            paper_bgcolor="rgba(0,0,0,0)",
-            plot_bgcolor="rgba(255,255,255,0.03)",
-            font=dict(color="#e8edf5", family="Hedvig Letters Sans"),
-            height=220,
-            margin=dict(l=10, r=50, t=10, b=10),
-            xaxis=dict(range=[0, 115], showgrid=False, visible=False),
-            yaxis=dict(showgrid=False, color="#b0c4d8", tickfont=dict(size=10)),
-        )
-        st.plotly_chart(fig_dom, use_container_width=True, config={"displayModeBar": False})
-        html("</div>")
+    fig_tl.update_layout(
+        paper_bgcolor="rgba(0,0,0,0)",
+        plot_bgcolor="rgba(255,255,255,0.03)",
+        font=dict(color="#e8edf5", family="Hedvig Letters Sans"),
+        height=220,
+        margin=dict(l=10, r=10, t=10, b=10),
+        xaxis=dict(showgrid=False, color="#4a6480",
+                   title="", tickfont=dict(size=10)),
+        yaxis=dict(showgrid=False, color="#4a6480",
+                   title="", tickfont=dict(size=11)),
+        legend=dict(orientation="h", y=-0.25, font=dict(size=10),
+                    bgcolor="rgba(0,0,0,0)"),
+        showlegend=True,
+    )
+    st.plotly_chart(fig_tl, use_container_width=True, config={"displayModeBar": False})
+    html("</div>")
 
-
-def page_compliance_analysis():
-    HEATMAP_DATA = _get_sd("HEATMAP_DATA")
-    VIOLATIONS   = _get_sd("VIOLATIONS")
-
-    html("""<div class="page-section-header">
-        <div class="section-heading">&#9989; Compliance Analysis</div>
-        <div class="section-subtext">SMCP phrase compliance scoring by theme and IALA V-103 domain.</div>
-    </div>""")
+    # Note: the old standalone "IALA V-103 Domain Compliance" bar chart that
+    # lived here was dropped -- its domain axis is already covered (in more
+    # detail, cross-referenced against theme) by the heatmap immediately
+    # below, so keeping both was showing the same domain scores twice.
 
     col_a, col_b = st.columns([2, 1])
 
@@ -1030,9 +1045,8 @@ def page_compliance_analysis():
         # A 3-slice donut (Critical/High/Advisory) only ever shows a coarse
         # count split that a single-line summary already conveys -- it forces
         # a second chart TYPE onto the page without adding information beyond
-        # what page_analytics()'s violation-frequency bar chart already shows
-        # in more actionable form (which specific variable, not just which
-        # risk tier). Consolidating on one visualization vocabulary (ranked
+        # this same ranked list, already showing the specific variable (not
+        # just the risk tier). Consolidating on one visualization vocabulary (ranked
         # list + the red/amber/green heatmap) instead of also maintaining a
         # pie/donut renderer, per the earlier decision to standardize on a
         # small fixed set of chart types rather than one-of-each-kind.
@@ -1100,295 +1114,96 @@ def page_compliance_analysis():
     html("</div>")
 
 
-# ═════════════════════════════════════════════════════════════════════════════
-# PAGE — TRANSCRIPT VIEWER
-# ═════════════════════════════════════════════════════════════════════════════
+def _render_session_report_trend():
+    """Longitudinal sub-view of Session Report.
 
-def page_transcript_viewer():
-    UTTERANCES    = _get_sd("UTTERANCES")
-    VIOLATIONS    = _get_sd("VIOLATIONS")
-    DOMAIN_SCORES = _get_sd("DOMAIN_SCORES")
-
-    html("""<div class="page-section-header">
-        <div class="section-heading">&#128196; Transcript Viewer</div>
-        <div class="section-subtext">Annotated VHF transcript with inline SMCP compliance markers.
-        Expand any flagged utterance to see the violation detail and correct phrasing.</div>
-    </div>""")
-
-    col_filter, col_main = st.columns([1, 3])
-
-    with col_filter:
-        html('<div class="content-card"><div class="content-card-title">&#128269; Filters</div>')
-        speaker_filter = st.multiselect(
-            "Speaker",
-            options=list({u["speaker"] for u in UTTERANCES}) or ["VTS", "VESSEL"],
-            default=list({u["speaker"] for u in UTTERANCES}) or ["VTS", "VESSEL"],
-            key="tv_speaker",
-        )
-        risk_filter = st.multiselect(
-            "Risk tier",
-            options=["Critical", "High", "Advisory", "Compliant"],
-            default=["Critical", "High", "Advisory", "Compliant"],
-            key="tv_risk",
-        )
-        domain_filter = st.multiselect(
-            "IALA Domain",
-            options=list(DOMAIN_SCORES.keys()),
-            default=list(DOMAIN_SCORES.keys()),
-            key="tv_domain",
-        )
-        html(
-            f'<div class="filter-meta">'
-            f'{len(UTTERANCES)} utterances &bull; {len(VIOLATIONS)} violations'
-            f'</div>'
-        )
-        html("</div>")
-
-    with col_main:
-        html('<div class="content-card"><div class="content-card-title">&#128172; Annotated Transcript</div>')
-
-        _border = {
-            "Critical": "#e74c3c", "High": "#f39c12",
-            "Advisory": "#26a7df", "OK":   "#2ecc71",
-        }
-        _bg = {
-            "Critical": "rgba(231,76,60,0.08)",
-            "High":     "rgba(243,156,18,0.08)",
-            "Advisory": "rgba(38,167,223,0.08)",
-            "OK":       "rgba(46,204,113,0.04)",
-        }
-        _badge = {
-            "Critical": '<span class="badge badge-critical">&#128680; Critical</span>',
-            "High":     '<span class="badge badge-high">&#9888;&#65039; High</span>',
-            "Advisory": '<span class="badge badge-advisory">&#8505;&#65039; Advisory</span>',
-            "OK":       '<span class="badge badge-ok">&#10003; Compliant</span>',
-        }
-
-        for utt in UTTERANCES:
-            risk       = utt["violations"][0]["risk"] if utt["violations"] else "OK"
-            tier_label = risk if risk != "OK" else "Compliant"
-
-            if utt["speaker"] not in speaker_filter:
-                continue
-            if tier_label not in risk_filter:
-                continue
-            domain_match = (
-                not utt["violations"]
-                or any(v["domain"] in domain_filter for v in utt["violations"])
-            )
-            if not domain_match:
-                continue
-
-            speaker_label = "🛳️ VESSEL" if utt["speaker"] == "VESSEL" else "📡 VTS"
-
-            html(
-                f'<div class="transcript-bubble" style="'
-                f'border-left:3px solid {_border[risk]};'
-                f'background:{_bg[risk]};">'
-                f'<div class="bubble-header">'
-                f'<span class="bubble-speaker">{speaker_label}</span>'
-                f'<span class="bubble-time">{utt["time"]}</span>'
-                f'{_badge[risk]}'
-                f'</div>'
-                f'<div class="bubble-text">{utt["text"]}</div>'
-                f'</div>'
-            )
-
-            if utt["violations"]:
-                for viol in utt["violations"]:
-                    with st.expander(
-                        f"⚠ {viol['variable_id']} — {viol['theme']}  [{viol['domain']}]",
-                        expanded=False,
-                    ):
-                        st.markdown(f"**Issue:** {viol['description']}")
-                        st.markdown(
-                            f"**Expected SMCP phrase:**\n> *{viol.get('expected', '—')}*"
-                        )
-                        st.caption(
-                            f"Risk: **{viol['risk']}** &nbsp;|&nbsp; "
-                            f"Variable: **{viol['variable_id']}**"
-                        )
-
-        html("</div>")
-
-
-# ═════════════════════════════════════════════════════════════════════════════
-# PAGE — ANALYTICS
-# ═════════════════════════════════════════════════════════════════════════════
-
-def page_analytics():
-    SESSION_TREND       = _get_sd("SESSION_TREND")
-    THEME_TREND         = _get_sd("THEME_TREND")
-    DOMAIN_TREND        = _get_sd("DOMAIN_TREND")
-    VIOLATION_FREQUENCY = _get_sd("VIOLATION_FREQUENCY")
-    SCORECARD           = _get_sd("SCORECARD")
-    THEME_SCORES        = _get_sd("THEME_SCORES")
+    Trimmed from the old Analytics page: dropped the Operator Scorecard
+    ring-metric widget (its numbers are the same theme/domain scores already
+    shown in This Session, just redrawn as rings, plus a delta already
+    restated below as a one-line caption) and the Violation Frequency bar
+    chart (same data as This Session's Top Compliance Gaps list). What's
+    left is the two things that only exist here -- trend over time, not a
+    single-session snapshot: the compliance trend line, and one theme/domain
+    trend chart the user can toggle between instead of viewing both a radar
+    and a grouped bar chart back to back.
+    """
+    SESSION_TREND = _get_sd("SESSION_TREND")
+    THEME_TREND   = _get_sd("THEME_TREND")
+    DOMAIN_TREND  = _get_sd("DOMAIN_TREND")
+    SCORECARD     = _get_sd("SCORECARD")
+    THEME_SCORES  = _get_sd("THEME_SCORES")
 
     html("""<div class="page-section-header">
-        <div class="section-heading">&#128200; Analytics</div>
-        <div class="section-subtext">Longitudinal compliance trends, operator scorecard, and violation pattern analysis across all sessions.</div>
+        <div class="section-heading">&#128200; Trend</div>
+        <div class="section-subtext">Longitudinal compliance trend across sessions for this operator.</div>
     </div>""")
 
     with st.container():
         st.markdown('<div class="page-container">', unsafe_allow_html=True)
 
         sc = SCORECARD
-        delta_pct  = sc["overall_compliance"] - sc["prev_compliance"]
-        delta_sign = "+" if delta_pct >= 0 else ""
+        delta_pct   = sc["overall_compliance"] - sc["prev_compliance"]
+        delta_sign  = "+" if delta_pct >= 0 else ""
         trend_icon  = "▲" if delta_pct >= 0 else "▼"
         trend_color = "#2ecc71" if delta_pct >= 0 else "#e74c3c"
 
-        def metric_ring(key, data):
-            pct  = data["current"]
-            prev = data["prev"]
-            d    = pct - prev
-            d_str = ("+" if d >= 0 else "") + f"{d:.1f}"
-            d_col = "#2ecc71" if d >= 0 else "#e74c3c"
-            circ = 175.9
-            dash = circ * pct / 100
-            gap  = circ - dash
-            return (
-                f'<div style="text-align:center;min-width:90px;">'
-                f'<svg width="72" height="72" viewBox="0 0 72 72">'
-                f'<circle cx="36" cy="36" r="28" fill="none" stroke="rgba(255,255,255,0.07)" stroke-width="6"/>'
-                f'<circle cx="36" cy="36" r="28" fill="none" stroke="#26a7df" stroke-width="6"'
-                f' stroke-dasharray="{dash:.1f} {gap:.1f}" stroke-linecap="round"'
-                f' transform="rotate(-90 36 36)"/>'
-                f'<text x="36" y="40" text-anchor="middle" fill="#ffffff"'
-                f' font-size="13" font-weight="700" font-family="Hedvig Letters Sans,sans-serif">'
-                f'{pct:.0f}%</text>'
-                f'</svg>'
-                f'<div style="font-size:0.68rem;color:#7a8fa6;margin-top:3px;text-transform:uppercase;letter-spacing:0.5px;">{key}</div>'
-                f'<div style="font-size:0.7rem;color:{d_col};margin-top:1px;">{d_str}%</div>'
-                f'</div>'
-            )
-
-        rings_html = "".join(metric_ring(k, v) for k, v in sc["metrics"].items())
-
-        gaps_html = ""
-        risk_colors = {"Critical": "#e74c3c", "High": "#f39c12", "Advisory": "#26a7df"}
-        for g in sc["top_gaps"]:
-            col = risk_colors.get(g["risk"], "#7a8fa6")
-            gaps_html += (
-                f'<div style="display:flex;align-items:center;gap:10px;'
-                f'padding:9px 12px;border-radius:8px;background:rgba(255,255,255,0.04);'
-                f'border-left:3px solid {col};margin-bottom:7px;">'
-                f'<span style="font-size:0.82rem;color:#e8edf5;flex:1;">{g.get("label", g["variable_id"])}</span>'
-                f'<span style="font-size:0.75rem;color:#7a8fa6;">{g["count"]}x</span>'
-                f'<span class="badge badge-{g["risk"].lower()}">{g["risk"]}</span>'
-                f'</div>'
-            )
-
         html(
-            f'<div class="content-card" style="margin:0 36px 24px;">'
-            f'<div style="display:flex;align-items:flex-start;justify-content:space-between;flex-wrap:wrap;gap:24px;">'
-            f'<div style="flex:1;min-width:200px;">'
-            f'<div style="font-size:0.7rem;color:#7a8fa6;text-transform:uppercase;letter-spacing:0.8px;margin-bottom:4px;">Operator Scorecard</div>'
-            f'<div style="font-size:1.15rem;font-weight:700;color:#ffffff;margin-bottom:2px;">{sc["operator"]}</div>'
-            f'<div style="font-size:0.78rem;color:#4a6480;margin-bottom:18px;">'
-            f'{sc["sessions_total"]} sessions total &nbsp;&middot;&nbsp; {sc["sessions_this_month"]} this month'
+            f'<div class="content-card" style="margin:0 36px 20px;">'
+            f'<div style="font-size:0.7rem;color:#7a8fa6;text-transform:uppercase;letter-spacing:0.8px;margin-bottom:4px;">{sc["operator"]}</div>'
+            f'<div style="display:flex;align-items:baseline;gap:14px;flex-wrap:wrap;">'
+            f'<div style="font-size:2.4rem;font-weight:800;color:#ffffff;line-height:1;">'
+            f'{sc["overall_compliance"]:.1f}<span style="font-size:1.1rem;color:#7a8fa6;">%</span></div>'
+            f'<div style="font-size:0.85rem;color:{trend_color};">'
+            f'{trend_icon} {delta_sign}{delta_pct:.1f}% vs previous session</div>'
             f'</div>'
-            f'<div style="font-size:3rem;font-weight:800;color:#ffffff;line-height:1;">'
-            f'{sc["overall_compliance"]:.1f}<span style="font-size:1.4rem;color:#7a8fa6;">%</span>'
-            f'</div>'
-            f'<div style="font-size:0.82rem;color:{trend_color};margin-top:6px;">'
-            f'{trend_icon} {delta_sign}{delta_pct:.1f}% vs previous session'
-            f'</div>'
-            f'</div>'
-            f'<div style="flex:2;min-width:300px;">'
-            f'<div style="font-size:0.7rem;color:#7a8fa6;text-transform:uppercase;letter-spacing:0.8px;margin-bottom:12px;">Master Metrics (current vs prev)</div>'
-            f'<div style="display:flex;gap:12px;flex-wrap:wrap;">{rings_html}</div>'
-            f'</div>'
-            f'<div style="flex:1.5;min-width:240px;">'
-            f'<div style="font-size:0.7rem;color:#7a8fa6;text-transform:uppercase;letter-spacing:0.8px;margin-bottom:12px;">Top 3 Recurring Gaps</div>'
-            f'{gaps_html}'
-            f'</div>'
-            f'</div>'
+            f'<div style="font-size:0.75rem;color:#4a6480;margin-top:4px;">'
+            f'{sc["sessions_total"]} sessions total &nbsp;&middot;&nbsp; {sc["sessions_this_month"]} this month</div>'
             f'</div>'
         )
 
-        col1, col2 = st.columns([3, 2])
+        df_trend = pd.DataFrame(SESSION_TREND)
+        fig_trend = go.Figure()
+        fig_trend.add_trace(go.Scatter(
+            x=df_trend["date"], y=df_trend["compliance"],
+            mode="lines+markers",
+            line=dict(color="#26a7df", width=2.5),
+            marker=dict(size=8, color="#26a7df",
+                        line=dict(color="#0a1628", width=2)),
+            fill="tozeroy",
+            fillcolor="rgba(38,167,223,0.08)",
+            name="Compliance %",
+            hovertemplate="<b>%{x}</b><br>Compliance: %{y:.1f}%<extra></extra>",
+        ))
+        fig_trend.add_hline(
+            y=85, line_dash="dot",
+            line_color="rgba(46,204,113,0.5)", line_width=1.5,
+            annotation_text="Target 85%",
+            annotation_font_color="#2ecc71",
+            annotation_font_size=10,
+        )
+        fig_trend.update_layout(
+            title=dict(text="Compliance Trend — Session History",
+                       font=dict(size=13, color="#94a3b8"), x=0),
+            paper_bgcolor="rgba(0,0,0,0)",
+            plot_bgcolor="rgba(0,0,0,0)",
+            font=dict(family="Hedvig Letters Sans, sans-serif", color="#94a3b8"),
+            margin=dict(t=40, b=30, l=0, r=10),
+            xaxis=dict(showgrid=False, color="#4a6480", tickfont=dict(size=10)),
+            yaxis=dict(showgrid=True, gridcolor="rgba(255,255,255,0.05)",
+                       color="#4a6480", ticksuffix="%",
+                       range=[40, 105], tickfont=dict(size=10)),
+            height=300,
+            showlegend=False,
+        )
+        st.plotly_chart(fig_trend, use_container_width=True,
+                        config={"displayModeBar": False})
 
-        with col1:
-            df_trend = pd.DataFrame(SESSION_TREND)
-            fig_trend = go.Figure()
-            fig_trend.add_trace(go.Scatter(
-                x=df_trend["date"], y=df_trend["compliance"],
-                mode="lines+markers",
-                line=dict(color="#26a7df", width=2.5),
-                marker=dict(size=8, color="#26a7df",
-                            line=dict(color="#0a1628", width=2)),
-                fill="tozeroy",
-                fillcolor="rgba(38,167,223,0.08)",
-                name="Compliance %",
-                hovertemplate="<b>%{x}</b><br>Compliance: %{y:.1f}%<extra></extra>",
-            ))
-            fig_trend.add_hline(
-                y=85, line_dash="dot",
-                line_color="rgba(46,204,113,0.5)", line_width=1.5,
-                annotation_text="Target 85%",
-                annotation_font_color="#2ecc71",
-                annotation_font_size=10,
-            )
-            fig_trend.update_layout(
-                title=dict(text="Compliance Trend — Session History",
-                           font=dict(size=13, color="#94a3b8"), x=0),
-                paper_bgcolor="rgba(0,0,0,0)",
-                plot_bgcolor="rgba(0,0,0,0)",
-                font=dict(family="Hedvig Letters Sans, sans-serif", color="#94a3b8"),
-                margin=dict(t=40, b=30, l=0, r=10),
-                xaxis=dict(showgrid=False, color="#4a6480", tickfont=dict(size=10)),
-                yaxis=dict(showgrid=True, gridcolor="rgba(255,255,255,0.05)",
-                           color="#4a6480", ticksuffix="%",
-                           range=[40, 105], tickfont=dict(size=10)),
-                height=300,
-                showlegend=False,
-            )
-            st.plotly_chart(fig_trend, use_container_width=True,
-                            config={"displayModeBar": False})
+        view_by = st.radio(
+            "View trend by", ["Theme", "Domain"],
+            horizontal=True, key="trend_view_by",
+        )
 
-        with col2:
-            if VIOLATION_FREQUENCY:
-                df_vf = pd.DataFrame(VIOLATION_FREQUENCY).sort_values("count", ascending=True)
-                bar_colors = [
-                    "#e74c3c" if r == "Critical" else
-                    "#f39c12" if r == "High" else "#26a7df"
-                    for r in df_vf["risk"]
-                ]
-                fig_vf = go.Figure(go.Bar(
-                    x=df_vf["count"],
-                    y=df_vf["variable_id"],
-                    orientation="h",
-                    marker_color=bar_colors,
-                    text=df_vf["count"],
-                    textposition="outside",
-                    textfont=dict(size=10, color="#94a3b8"),
-                    hovertemplate="<b>%{y}</b><br>%{customdata}<br>Count: %{x}<extra></extra>",
-                    customdata=df_vf["theme"],
-                ))
-                fig_vf.update_layout(
-                    title=dict(text="Violation Frequency by Variable",
-                               font=dict(size=13, color="#94a3b8"), x=0),
-                    paper_bgcolor="rgba(0,0,0,0)",
-                    plot_bgcolor="rgba(0,0,0,0)",
-                    font=dict(family="Hedvig Letters Sans, sans-serif", color="#94a3b8"),
-                    margin=dict(t=40, b=10, l=0, r=30),
-                    xaxis=dict(showgrid=True, gridcolor="rgba(255,255,255,0.05)",
-                               color="#4a6480", tickfont=dict(size=10)),
-                    yaxis=dict(showgrid=False, color="#4a6480", tickfont=dict(size=10)),
-                    height=300,
-                    showlegend=False,
-                )
-                st.plotly_chart(fig_vf, use_container_width=True,
-                                config={"displayModeBar": False})
-            else:
-                html('<div class="content-card" style="height:300px;display:flex;'
-                     'align-items:center;justify-content:center;">'
-                     '<span style="color:#4a6480;">No violations recorded</span></div>')
-
-        col3, col4 = st.columns([1, 1])
-
-        with col3:
+        if view_by == "Theme":
             themes    = list(THEME_SCORES.keys())
             curr_vals = [THEME_TREND[-1].get(t, 100) for t in themes]
             prev_vals = [THEME_TREND[-2].get(t, 100) for t in themes]
@@ -1430,18 +1245,17 @@ def page_analytics():
                 paper_bgcolor="rgba(0,0,0,0)",
                 font=dict(family="Hedvig Letters Sans, sans-serif", color="#94a3b8"),
                 margin=dict(t=40, b=30, l=20, r=20),
-                height=380,
+                height=420,
                 legend=dict(
                     font=dict(size=10), bgcolor="rgba(0,0,0,0)",
-                    orientation="h", yanchor="bottom", y=-0.18,
+                    orientation="h", yanchor="bottom", y=-0.15,
                     x=0.5, xanchor="center",
                 ),
                 showlegend=True,
             )
             st.plotly_chart(fig_radar, use_container_width=True,
                             config={"displayModeBar": False})
-
-        with col4:
+        else:
             df_dt = pd.DataFrame(DOMAIN_TREND)
             domains = [
                 "Traffic Organisation", "Navigational Assistance",
@@ -1480,10 +1294,10 @@ def page_analytics():
                     color="#4a6480", ticksuffix="%",
                     range=[0, 115], tickfont=dict(size=9),
                 ),
-                height=380,
+                height=420,
                 legend=dict(
                     font=dict(size=9), bgcolor="rgba(0,0,0,0)",
-                    orientation="h", yanchor="bottom", y=-0.28,
+                    orientation="h", yanchor="bottom", y=-0.22,
                     x=0.5, xanchor="center",
                 ),
                 showlegend=True,
@@ -1495,22 +1309,63 @@ def page_analytics():
 
 
 # ═════════════════════════════════════════════════════════════════════════════
-# PAGE — TRAINING RECOMMENDATIONS
+# PAGE — TRAINING & PRACTICE
 # ═════════════════════════════════════════════════════════════════════════════
 
-def page_training_recommendations():
+_TP_TABS = ["📋 Training Plan", "📚 Learning Module", "🎙️ Practice Mode"]
+
+
+def page_training_practice():
+    """Merged Training Recommendations + Learning Module + Practice Mode.
+
+    Two-Increment Plan restructuring (2026-07): these three used to be
+    separate top-level tabs even though they're one pipeline -- a flagged
+    gap, the reference material for it, and a place to drill it live.
+    Training Recommendations already linked each gap to a specific Learning
+    Module section (RULE_TO_LEARNING_MODULE); this just makes that the
+    default path instead of a detour through the sidebar, while keeping
+    free-form browsing of the full library and the full scenario list as
+    explicit entry points (not every study session starts from a flagged
+    violation).
+
+    Local sub-navigation uses the same radio + one-shot override pattern as
+    the sidebar's own nav_radio (Streamlit's st.tabs() has no supported way
+    to switch tabs programmatically, which "Practice this" / "Open in
+    Learning Module" need to do), scoped to this page via `_tp_goto` /
+    `tp_subview_radio` instead of the sidebar's `_nav_goto` / `nav_radio`.
+    """
+    html('<div class="page-section-header">'
+         '<div class="section-heading">&#127891; Training &amp; Practice</div>'
+         '<div class="section-subtext">Personalised remediation plan, reference material, and live practice — all in one place.</div>'
+         '</div>')
+    st.markdown('<div class="page-container">', unsafe_allow_html=True)
+
+    _tp_goto = st.session_state.pop("_tp_goto", None)
+    if _tp_goto in _TP_TABS:
+        st.session_state.pop("tp_subview_radio", None)
+        _tp_idx = _TP_TABS.index(_tp_goto)
+    else:
+        _tp_idx = 0
+    sub = st.radio("Training & Practice sub-navigation", _TP_TABS, index=_tp_idx,
+                   horizontal=True, label_visibility="collapsed", key="tp_subview_radio")
+    html('<div style="height:14px;"></div>')
+
+    if sub == _TP_TABS[0]:
+        _render_training_plan()
+    elif sub == _TP_TABS[1]:
+        _render_learning_module_body()
+    else:
+        _render_practice_body()
+
+    st.markdown('</div>', unsafe_allow_html=True)
+
+
+def _render_training_plan():
     TRAINING_PLAN = _get_sd("TRAINING_PLAN")
     SESSION_META  = _get_sd("SESSION_META")
     KPI_SUMMARY   = _get_sd("KPI_SUMMARY")
 
-    html('<div class="page-section-header">'
-         '<div class="section-heading">&#127891; Training Recommendations</div>'
-         '<div class="section-subtext">Risk-ranked remediation plan auto-generated from session violations. Critical gaps are addressed first.</div>'
-         '</div>')
-
-    with st.container():
-        st.markdown('<div class="page-container">', unsafe_allow_html=True)
-
+    if True:
         total_mins     = sum(e["est_minutes"] for e in TRAINING_PLAN)
         critical_count = sum(1 for e in TRAINING_PLAN if e["risk"] == "Critical")
         high_count     = sum(1 for e in TRAINING_PLAN if e["risk"] == "High")
@@ -1581,16 +1436,16 @@ def page_training_recommendations():
             )
 
             lm_id = RULE_TO_LEARNING_MODULE.get(entry["variable_id"])
-            _, btn_col, _ = st.columns([0.06, 0.4, 0.54])
-            with btn_col:
+            btn_col1, btn_col2, _spacer = st.columns([0.28, 0.28, 0.44])
+            with btn_col1:
                 if lm_id is not None:
                     if st.button(
-                        "📖  Open in Learning Module →",
+                        "📖  View reference →",
                         key=f"lm_open_{entry['variable_id']}_{entry['priority']}",
                         use_container_width=True,
                     ):
                         st.session_state["lm_deeplink"] = lm_id
-                        st.session_state["_nav_goto"] = "📚  Learning Module"
+                        st.session_state["_tp_goto"] = _TP_TABS[1]
                         st.rerun()
                 else:
                     html(
@@ -1598,6 +1453,18 @@ def page_training_recommendations():
                         '&#9888;&#65039; No matching Learning Module content yet for '
                         f'{entry["variable_id"]} &mdash; flagged as a content gap.</div>'
                     )
+            with btn_col2:
+                if st.button(
+                    "🎙️  Practice this →",
+                    key=f"prac_open_{entry['variable_id']}_{entry['priority']}",
+                    use_container_width=True,
+                ):
+                    st.session_state["prac_suggested_variable"] = entry["variable_id"]
+                    for _k in ["prac_state", "prac_scenario", "prac_role",
+                               "prac_step", "prac_history", "prac_user_steps"]:
+                        st.session_state.pop(_k, None)
+                    st.session_state["_tp_goto"] = _TP_TABS[2]
+                    st.rerun()
 
         html('<div style="margin:28px 36px 8px;">' +
              '<div style="font-size:0.8rem;font-weight:700;color:#94a3b8;text-transform:uppercase;' +
@@ -1616,10 +1483,29 @@ def page_training_recommendations():
                 f'font-size:0.85rem;color:#c8d6e5;">&#128204; Saved: {notes}</div>'
             )
 
-        st.markdown('</div>', unsafe_allow_html=True)
+        html('<div style="margin:28px 36px 8px;">' +
+             '<div style="font-size:0.8rem;font-weight:700;color:#94a3b8;text-transform:uppercase;' +
+             'letter-spacing:1px;margin-bottom:10px;">&#128218; Open-ended study</div>' +
+             '<div style="font-size:0.78rem;color:#7a8fa6;margin-bottom:12px;">' +
+             'Not tied to a specific flagged gap? Browse everything directly.</div></div>')
+        browse_col1, browse_col2, _spacer2 = st.columns([0.28, 0.28, 0.44])
+        with browse_col1:
+            if st.button("📚  Browse full Learning Module", key="tp_browse_lm",
+                         use_container_width=True):
+                st.session_state["_tp_goto"] = _TP_TABS[1]
+                st.rerun()
+        with browse_col2:
+            if st.button("🎙️  Browse all Practice scenarios", key="tp_browse_practice",
+                         use_container_width=True):
+                st.session_state.pop("prac_suggested_variable", None)
+                for _k in ["prac_state", "prac_scenario", "prac_role",
+                           "prac_step", "prac_history", "prac_user_steps"]:
+                    st.session_state.pop(_k, None)
+                st.session_state["_tp_goto"] = _TP_TABS[2]
+                st.rerun()
 
 
-def page_learning_module():
+def _render_learning_module_body():
     """Embeds research/SMCP_Learning_Module.html full-screen inside the dashboard.
 
     Reuses the same components.html() embedding pattern as Home's Function
@@ -1638,15 +1524,10 @@ def page_learning_module():
     )
 
     html(
-        '<div class="page-section-header">'
-        '<div class="section-heading">&#128218; Learning Module</div>'
-        '<div class="section-subtext">'
+        '<div style="margin:0 0 14px;font-size:0.8rem;color:#7a8fa6;">'
         'Full SMCP phrase library, lessons, scenario practice, and quiz &mdash; '
-        'Maritime VHF Communication Training'
-        '</div>'
-        '</div>'
+        'Maritime VHF Communication Training.</div>'
     )
-    st.markdown('<div class="page-container">', unsafe_allow_html=True)
 
     deeplink = st.session_state.pop("lm_deeplink", None)
 
@@ -1668,8 +1549,6 @@ def page_learning_module():
             f'&#9888; Learning Module file not found at:<br><code>{lm_path}</code></div>'
         )
 
-    st.markdown('</div>', unsafe_allow_html=True)
-
 
 # ═════════════════════════════════════════════════════════════════════════════
 # PAGE — HOME
@@ -1683,44 +1562,6 @@ def page_home():
         os.path.join(os.path.dirname(__file__), '..', 'OUTPUTS', 'SMCP_Dashboard_Functions.html')
     )
 
-    # ══════════════════════════════════════════════════════════════════════════
-    # SUB-VIEW: FUNCTION MAP
-    # ══════════════════════════════════════════════════════════════════════════
-    if st.session_state.get("home_view") == "map":
-        html(
-            '<div class="page-section-header">'
-            '<div class="section-heading">&#128203; Function Scope Map</div>'
-            '<div class="section-subtext">'
-            'All planned dashboard functions across 7 scope layers'
-            '</div>'
-            '</div>'
-        )
-        st.markdown('<div class="page-container">', unsafe_allow_html=True)
-
-        if st.button("← Back to Home", key="map_back_btn"):
-            st.session_state.home_view = "home"
-            st.rerun()
-
-        html('<div style="height:18px;"></div>')
-
-        if os.path.exists(fn_map_path):
-            with open(fn_map_path, 'r', encoding='utf-8') as fh:
-                fn_map_html = fh.read()
-            components.html(fn_map_html, height=950, scrolling=True)
-        else:
-            html(
-                '<div style="padding:14px 18px;border-radius:8px;'
-                'background:rgba(231,76,60,0.08);border:1px solid rgba(231,76,60,0.25);'
-                'font-size:0.78rem;color:#e74c3c;">'
-                f'&#9888; Function map file not found at:<br><code>{fn_map_path}</code></div>'
-            )
-
-        st.markdown('</div>', unsafe_allow_html=True)
-        return   # ← stop here; sidebar tabs still work normally
-
-    # ══════════════════════════════════════════════════════════════════════════
-    # SUB-VIEW: HOME (default)
-    # ══════════════════════════════════════════════════════════════════════════
     html(
         '<div class="page-section-header">'
         '<div class="section-heading">&#127968; SMCP Compliance Dashboard</div>'
@@ -1731,10 +1572,10 @@ def page_home():
     )
     st.markdown('<div class="page-container">', unsafe_allow_html=True)
 
-    # ── Welcome strip ──────────────────────────────────────────────────────────
+    # ── Intro ──────────────────────────────────────────────────────────────────
     html("""
     <div style="background:rgba(38,167,223,0.07);border:1px solid rgba(38,167,223,0.20);
-    border-radius:10px;padding:18px 24px;margin-bottom:28px;line-height:1.7;">
+    border-radius:10px;padding:18px 24px;margin-bottom:24px;line-height:1.7;">
       <div style="font-size:0.95rem;font-weight:700;color:#26a7df;margin-bottom:6px;">
         Welcome to the SMCP Compliance System
       </div>
@@ -1742,7 +1583,13 @@ def page_home():
         Upload maritime VHF transcripts and analyse them against
         <strong style="color:#fff;">IMO Standard Marine Communication Phrases (SMCP)</strong>.
         The system detects violations across 11 rule categories, scores compliance by domain
-        and theme, and generates personalised training recommendations.
+        and theme, and generates a personalised training plan you can act on immediately
+        under <b>Training &amp; Practice</b>.
+      </div>
+      <div style="font-size:0.78rem;color:#7a8fa6;margin-top:10px;line-height:1.7;">
+        The map below shows every function this system covers, grouped into 7 scope layers
+        &mdash; from transcript ingestion through risk scoring, visualisation, analytics,
+        training recommendations, and user management.
       </div>
       <div style="margin-top:10px;font-size:0.72rem;color:#4a6480;">
         IMLA / IMEC Research 2026 &nbsp;&middot;&nbsp; SpaceTime Technologies Oy
@@ -1750,92 +1597,17 @@ def page_home():
     </div>
     """)
 
-    # ── Nav cards ──────────────────────────────────────────────────────────────
-    html(
-        '<div style="font-size:0.7rem;font-weight:700;color:#7a8fa6;'
-        'text-transform:uppercase;letter-spacing:0.9px;margin-bottom:14px;">'
-        '&#128196; Navigate to a module'
-        '</div>'
-    )
-
-    cards = [
-        ("📤", "Upload Session",
-         "Import CSV, XLSX or DOCX transcripts and run SMCP analysis."),
-        ("📊", "Session Overview",
-         "KPI tiles, domain scores and utterance compliance timeline."),
-        ("📄", "Transcript Viewer",
-         "Per-utterance compliance view with violation drill-down."),
-        ("✅", "Compliance Analysis",
-         "Theme × domain heatmap and full violations table."),
-        ("📈", "Analytics",
-         "Trend charts, scorecard and violation frequency breakdown."),
-        ("🎓", "Training Recommendations",
-         "Personalised training module plan based on detected violations."),
-    ]
-
-    col1, col2, col3 = st.columns(3)
-    col_cycle = [col1, col2, col3]
-
-    for i, (icon, title, desc) in enumerate(cards):
-        with col_cycle[i % 3]:
-            html(
-                f'<div style="background:rgba(255,255,255,0.03);'
-                f'border:1px solid rgba(255,255,255,0.08);border-radius:10px;'
-                f'padding:16px 18px 6px;margin-bottom:4px;">'
-                f'<div style="font-size:1.5rem;margin-bottom:6px;">{icon}</div>'
-                f'<div style="font-size:0.82rem;font-weight:700;color:#c8d6e5;'
-                f'margin-bottom:4px;">{title}</div>'
-                f'<div style="font-size:0.72rem;color:#4a6480;line-height:1.5;'
-                f'margin-bottom:10px;">{desc}</div>'
-                f'</div>'
-            )
-            if st.button("Open →", key=f"home_nav_{i}", use_container_width=True):
-                st.session_state["_nav_goto"] = f"{icon}  {title}"
-                st.rerun()
-
-    # ── Function Scope Map card ────────────────────────────────────────────────
-    html(
-        '<div style="margin-top:36px;margin-bottom:12px;font-size:0.7rem;font-weight:700;'
-        'color:#7a8fa6;text-transform:uppercase;letter-spacing:0.9px;">&#128203; Reference</div>'
-    )
-
-    html("""
-    <div style="background:rgba(2,62,130,0.35);border:1px solid rgba(38,167,223,0.28);
-    border-radius:12px;padding:22px 24px 20px;margin-bottom:10px;">
-      <div style="display:flex;align-items:flex-start;gap:18px;">
-        <div style="font-size:2.2rem;line-height:1;padding-top:2px;">&#128203;</div>
-        <div style="flex:1;">
-          <div style="font-size:0.92rem;font-weight:700;color:#fff;margin-bottom:5px;">
-            Function Scope Map
-          </div>
-          <div style="font-size:0.78rem;color:#7a8fa6;line-height:1.6;margin-bottom:14px;">
-            Interactive overview of all planned dashboard functions across 7 scope layers.
-            Filter by stakeholder or implementation status, or search by keyword.
-          </div>
-          <div style="display:flex;gap:7px;flex-wrap:wrap;">
-            <span style="background:#d6eaf8;color:#1a5276;font-size:0.65rem;font-weight:700;
-            padding:3px 9px;border-radius:20px;letter-spacing:.4px;">Ingestion</span>
-            <span style="background:#d1f2eb;color:#0e6655;font-size:0.65rem;font-weight:700;
-            padding:3px 9px;border-radius:20px;letter-spacing:.4px;">Detection</span>
-            <span style="background:#fadbd8;color:#922b21;font-size:0.65rem;font-weight:700;
-            padding:3px 9px;border-radius:20px;letter-spacing:.4px;">Risk</span>
-            <span style="background:#d2e9f8;color:#154360;font-size:0.65rem;font-weight:700;
-            padding:3px 9px;border-radius:20px;letter-spacing:.4px;">Visualisation</span>
-            <span style="background:#e8d5f5;color:#4a235a;font-size:0.65rem;font-weight:700;
-            padding:3px 9px;border-radius:20px;letter-spacing:.4px;">Analytics</span>
-            <span style="background:#fdebd0;color:#784212;font-size:0.65rem;font-weight:700;
-            padding:3px 9px;border-radius:20px;letter-spacing:.4px;">Recommendation</span>
-            <span style="background:#d5d8dc;color:#283747;font-size:0.65rem;font-weight:700;
-            padding:3px 9px;border-radius:20px;letter-spacing:.4px;">User Mgmt</span>
-          </div>
-        </div>
-      </div>
-    </div>
-    """)
-
-    if st.button("📋  Open Function Map →", key="open_fn_map_btn"):
-        st.session_state.home_view = "map"
-        st.rerun()
+    if os.path.exists(fn_map_path):
+        with open(fn_map_path, 'r', encoding='utf-8') as fh:
+            fn_map_html = fh.read()
+        components.html(fn_map_html, height=950, scrolling=True)
+    else:
+        html(
+            '<div style="padding:14px 18px;border-radius:8px;'
+            'background:rgba(231,76,60,0.08);border:1px solid rgba(231,76,60,0.25);'
+            'font-size:0.78rem;color:#e74c3c;">'
+            f'&#9888; Function map file not found at:<br><code>{fn_map_path}</code></div>'
+        )
 
     st.markdown('</div>', unsafe_allow_html=True)
 
@@ -1845,6 +1617,9 @@ def page_home():
 # ═════════════════════════════════════════════════════════════════════════════
 
 def main():
+    if not _auth_required:
+        st.caption("⚠️ Supabase not configured — running without authentication "
+                   "(local SQLite mode).")
     if not st.session_state.authenticated:
         render_login()
         return
@@ -1872,15 +1647,10 @@ def main():
     except Exception:
         pass   # tracking must never crash the app
 
-    if   page == "Home":                     page_home()
-    elif page == "Session Overview":         page_session_overview()
-    elif page == "Compliance Analysis":      page_compliance_analysis()
-    elif page == "Transcript Viewer":        page_transcript_viewer()
-    elif page == "Analytics":               page_analytics()
-    elif page == "Training Recommendations": page_training_recommendations()
-    elif page == "Learning Module":          page_learning_module()
-    elif page == "Upload Session":           page_upload_session()
-    elif page == "Practice Mode":            page_practice()
+    if   page == "Home":                page_home()
+    elif page == "Upload Session":       page_upload_session()
+    elif page == "Session Report":       page_session_report()
+    elif page == "Training & Practice":  page_training_practice()
 
 
 # ═════════════════════════════════════════════════════════════════════════════
@@ -1899,7 +1669,7 @@ def _save_practice_session(sc, role, role_label, history):
         for rec in history
     ]
     if not utterances_raw:
-        st.session_state["_nav_goto"] = "📊  Session Overview"
+        st.session_state["_nav_goto"] = "📊  Session Report"
         return
 
     result   = _au(utterances_raw)
@@ -1918,8 +1688,8 @@ def _save_practice_session(sc, role, role_label, history):
     session_store.save_session(session_data)
     st.session_state.session_history = session_store.load_history()
 
-    # Navigate to Session Overview
-    st.session_state["_nav_goto"] = "📊  Session Overview"
+    # Navigate to Session Report
+    st.session_state["_nav_goto"] = "📊  Session Report"
 
     # Reset practice state
     for _k in ["prac_state","prac_scenario","prac_role","prac_step",
@@ -1927,8 +1697,17 @@ def _save_practice_session(sc, role, role_label, history):
         st.session_state.pop(_k, None)
 
 
-def page_practice():
-    """Scripted SMCP practice mode with immediate per-utterance compliance feedback."""
+def _render_practice_body():
+    """Scripted SMCP practice mode with immediate per-utterance compliance feedback.
+
+    Called as a sub-view of page_training_practice() (see _TP_TABS), not as a
+    top-level nav page -- its own header/page-container div was dropped in
+    favour of the parent's. If st.session_state["prac_suggested_variable"] is
+    set (via the "Practice this" button on a flagged training-plan gap), the
+    setup screen preselects the first scenario whose scripted exchanges
+    exercise that SMCP variable, instead of defaulting to the first scenario
+    in the list.
+    """
     from smcp_data.scenarios import SCENARIOS, SCENARIO_MAP
     from analysis.smcp_checker import analyse_utterances
 
@@ -1944,13 +1723,6 @@ def page_practice():
         if _k not in st.session_state:
             st.session_state[_k] = _v
 
-    html('<div class="page-section-header">'
-         '<div class="section-heading">🎙️ Practice Mode</div>'
-         '<div class="section-subtext">Simulate a live VHF exchange and get instant '
-         'SMCP compliance feedback on every transmission.</div>'
-         '</div>')
-    st.markdown('<div class="page-container">', unsafe_allow_html=True)
-
     prac_state = st.session_state.prac_state
 
     # ══════════════════════════════════════════════════════
@@ -1958,13 +1730,29 @@ def page_practice():
     # ══════════════════════════════════════════════════════
     if prac_state == "setup":
 
+        suggested_var = st.session_state.pop("prac_suggested_variable", None)
+        if suggested_var:
+            html(
+                '<div style="margin:0 36px 14px;padding:10px 14px;border-radius:8px;'
+                'background:rgba(38,167,223,0.08);border:1px solid rgba(38,167,223,0.25);'
+                f'font-size:0.78rem;color:#c8d6e5;">&#127919; Suggested because of your '
+                f'<b>{suggested_var}</b> gap in the Training Plan &mdash; scenario '
+                'preselected below, change it any time.</div>'
+            )
+
         html('<div style="margin:0 36px 14px;">'
              '<div style="font-size:0.75rem;font-weight:700;color:#94a3b8;'
              'text-transform:uppercase;letter-spacing:0.8px;">Step 1 — Choose a Scenario</div>'
              '</div>')
 
         sc_titles = [s["title"] for s in SCENARIOS]
-        sel_title = st.selectbox("Scenario", sc_titles,
+        default_idx = 0
+        if suggested_var:
+            for i, s in enumerate(SCENARIOS):
+                if any(suggested_var in e.get("rules", []) for e in s["exchanges"]):
+                    default_idx = i
+                    break
+        sel_title = st.selectbox("Scenario", sc_titles, index=default_idx,
                                  label_visibility="collapsed", key="prac_sc_sel")
         sc = SCENARIOS[sc_titles.index(sel_title)]
 
@@ -2101,7 +1889,7 @@ def page_practice():
                 '<div style="font-size:0.95rem;font-weight:700;color:#2ecc71;margin-bottom:4px;">'
                 '✓ Practice session complete!</div>'
                 '<div style="font-size:0.82rem;color:#c8d6e5;">'
-                'Saving and navigating to Session Overview…</div></div>'
+                'Saving and navigating to Session Report…</div></div>'
             )
             _save_practice_session(sc, role, role_label, history)
             st.rerun()
@@ -2204,8 +1992,6 @@ def page_practice():
                 st.session_state.pop(_k, None)
             st.rerun()
 
-    st.markdown('</div>', unsafe_allow_html=True)
-
 
 # ═════════════════════════════════════════════════════════════════════════════
 # PAGE — UPLOAD SESSION
@@ -2241,7 +2027,7 @@ def page_upload_session():
     uploaded = st.file_uploader(
         label="Upload transcript or audio",
         type=["csv", "xlsx", "docx", "wav", "mp3"],
-        help="CSV / Excel / Word: analysed immediately. WAV / MP3: routed to chatter.ai ASR.",
+        help="CSV / Excel / Word: analysed immediately. WAV / MP3: accepted, but audio transcription is Coming Soon.",
         label_visibility="collapsed",
     )
 
@@ -2250,7 +2036,7 @@ def page_upload_session():
         _format_pill("CSV",       "#2ecc71", "speaker, timestamp, utterance columns") +
         _format_pill("XLSX",      "#26a7df", "Sheet 1: metadata  •  Sheets 2+: thematic exchanges") +
         _format_pill("DOCX",      "#9b59b6", "each paragraph = one utterance") +
-        _format_pill("WAV / MP3", "#f39c12", "routed to chatter.ai ASR pipeline") +
+        _format_pill("WAV / MP3 — Coming Soon", "#94a3b8", "audio transcription is not yet available") +
         '</div>'
     )
 
@@ -2300,15 +2086,15 @@ def page_upload_session():
     ext   = fname.rsplit(".", 1)[-1].lower()
 
     if ext in ("wav", "mp3"):
-        html('<div class="content-card" style="margin:0 36px 24px;border-left:4px solid #f39c12;">'
-             '<div style="font-size:0.95rem;font-weight:600;color:#f39c12;margin-bottom:8px;">'
-             '&#127908; Audio File — chatter.ai Pipeline</div>'
+        html('<div class="content-card" style="margin:0 36px 24px;border-left:4px solid #94a3b8;">'
+             '<div style="font-size:0.95rem;font-weight:600;color:#94a3b8;margin-bottom:8px;">'
+             '&#127908; Audio Transcription — Coming Soon</div>'
              '<div style="font-size:0.88rem;color:#c8d6e5;line-height:1.7;">'
-             f'<b>{fname}</b> will be transcribed via the <b>chatter.ai</b> ASR pipeline. '
-             'Speaker diarisation, SMCP intent tagging, and navigational '
-             'priority scoring are applied before compliance analysis.<br><br>'
-             '<span style="color:#7a8fa6;">&#9432; chatter.ai API integration is configured '
-             'by your system administrator.</span></div></div>')
+             f'<b>{fname}</b> was received, but automatic transcription of WAV / MP3 files '
+             '(speaker diarisation, SMCP intent tagging, and navigational priority scoring '
+             'ahead of compliance analysis) is not wired up yet in this build.<br><br>'
+             '<span style="color:#7a8fa6;">&#9432; For now, use a CSV, XLSX, or DOCX transcript '
+             'of the same session instead.</span></div></div>')
         st.markdown('</div>', unsafe_allow_html=True)
         return
 
@@ -2478,8 +2264,8 @@ def page_upload_session():
 
             # ── Sync in-memory history from the updated disk index ────────────
             st.session_state.session_history = session_store.load_history()
-            # ── Auto-navigate to Session Overview ─────────────────
-            st.session_state["_nav_goto"] = "📊  Session Overview"
+            # ── Auto-navigate to Session Report ─────────────────
+            st.session_state["_nav_goto"] = "📊  Session Report"
             st.rerun()
     st.markdown('</div>', unsafe_allow_html=True)
 

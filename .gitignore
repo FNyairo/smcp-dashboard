@@ -78,3 +78,6 @@ desktop.ini
 *.swp
 *.swo
 *.suo
+
+# ── Local session store (SQLite fallback; real data lives in Supabase) ──
+smcp_sessions.db

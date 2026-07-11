@@ -5,6 +5,20 @@ Reconciles the REAL annotated maritime VHF taxonomy (39 variables, extracted
 directly from `maritime_vhf_corpus_full.xlsx`) against the 11 rules actually
 implemented in `analysis/smcp_checker.py`.
 
+CANONICAL REFERENCE: as of 2026-07-11, `WP4.4 Activity guidelines FINAL.docx.md`
+(Annex 7.1, "Updated Maritime Communication Risk Aspects") is the single
+main-reference document for this project's variable list -- 36 risk aspects
+across 7 themes. This 39-item CORPUS_VARIABLES list is NOT that list and
+should not be edited to say "36" -- it is the raw WP4.3 human-coder annotation
+codebook (empirically fixed by the real Excel column structure) that the
+WP4.4 risk matrix was subsequently distilled from. The two lists are closely
+related (most corpus variables map 1:1 to a WP4.4 risk aspect by name) but not
+identical: this corpus list carries 3 extra codes that WP4.4 dropped/merged
+(MESSAGE MARKERS: INTENTION; SPELLING OUT DIGITS SEPARATELY as a Theme-3 item
+distinct from Theme-6 Digits; a duplicate FULLY WORDED REPETITION split into
+instruction/advice sub-rows). See `Variable_Coverage_Tracker.md` for the full
+36-item-to-corpus-variable-to-rule reconciliation table.
+
 This is the ground truth taxonomy actually used by the human coders. It is
 NOT the same as `smcp_data/variables.py`, which enumerates 37 variables about
 distress/emergency procedures (MAYDAY, PAN-PAN, SECURITE, distress relay,
@@ -14,7 +28,9 @@ communication (Entering VTS area, Approaching port, Traffic info, Departure,
 Pilot, Berthing, Anchoring, Other), not emergency traffic. The two taxonomies
 happen to reuse the same-looking IDs (V1.1, V2.1, V4.2, ...) for unrelated
 concepts -- that collision is a real defect in the codebase, documented below
-and in the accompanying session note.
+and in the accompanying session note. `smcp_data/variables.py` is disconnected
+from both this corpus list and the canonical WP4.4 36-item matrix; it is
+flagged as known debt pending a deliberate rebuild (see HANDOVER.md / Variable_Coverage_Tracker.md), not touched in this pass.
 
 CORPUS_VARIABLES: canonical list of the 39 real annotated variables, in the
 exact order they appear in every scenario sheet (order + set is identical

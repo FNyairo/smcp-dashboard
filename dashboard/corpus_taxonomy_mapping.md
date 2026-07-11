@@ -2,6 +2,8 @@
 
 39 real annotated variables found in `maritime_vhf_corpus_full.xlsx` (identical set across all 8 scenario tabs). 19 map to one of the engine's 11 implemented rules; 20 have no automatic check today.
 
+**Relationship to the canonical reference:** as of 2026-07-11, `WP4.4 Activity guidelines FINAL.docx.md` (Annex 7.1) is the project's single main-reference variable list — **36 risk aspects** across 7 themes. This 39-item corpus taxonomy is not that list; it's the raw WP4.3 human-coder annotation codebook that WP4.4's 36-item matrix was distilled from (most rows map 1:1 by name; 3 corpus codes were dropped/merged in the WP4.4 consolidation — see `dashboard/corpus_mapping.py` docstring). Do not "correct" the 39 here to 36 — it reflects the real column count in the annotated Excel corpus. For the full 36-item canonical list mapped to rules and MVP/dashboard status, see `Variable_Coverage_Tracker.md`.
+
 | # | Corpus variable | Sub-type | Maps to | Note |
 |---|---|---|---|---|
 | 1 | STATE ADDRESSEE |  | V1.2 | Direct match. smcp_checker._has_addressee checks for >=1 word before 'THIS IS'. |

@@ -617,8 +617,8 @@ const FUNCTIONS = [
     tags:['obj'], stk:['provider','port','flag','shipping','partners'] },
 
   // ── CAT 2: Detection ──
-  { id:'F2.1', cat:2, title:'37-Variable SMCP Compliance Detection',
-    desc:'NLP analysis layer maps each transcribed utterance against all 37 SMCP compliance variables across 7 themes. Core RQ1 function — precision, recall, F1 evaluated against human annotators.',
+  { id:'F2.1', cat:2, title:'36-Variable SMCP Compliance Detection',
+    desc:'NLP analysis layer maps each transcribed utterance against all 36 SMCP compliance variables across 7 themes. Core RQ1 function — precision, recall, F1 evaluated against human annotators.',
     tags:['rq1'], stk:['partners','instructor','provider'] },
   { id:'F2.2', cat:2, title:'7-Theme Classification',
     desc:'Group detected violations by theme: Message Structure, Message Markers, Sentence Structure, Unrecommended Practices, Prowords, Communication Codes, Communication Style.',
@@ -641,7 +641,7 @@ const FUNCTIONS = [
 
   // ── CAT 3: Risk ──
   { id:'F3.1', cat:3, title:'Risk Tier Assignment (Critical / High / Advisory)',
-    desc:'Automatically assign each non-compliance instance to one of three risk tiers based on the 37-variable taxonomy. Critical = safety-critical failures; High = procedural gaps; Advisory = formatting deviations.',
+    desc:'Automatically assign each non-compliance instance to one of three risk tiers based on the 36-variable taxonomy. Critical = safety-critical failures; High = procedural gaps; Advisory = formatting deviations.',
     tags:['rq2'], stk:['instructor','provider','port','flag','shipping','partners'] },
   { id:'F3.2', cat:3, title:'IALA V-103 Domain Mapping',
     desc:'Map each detected violation to one of the five IALA V-103 competency domains: Traffic Organisation, Navigational Assistance, Port Operations, Emergency Response, Coordinated SAR.',
@@ -664,7 +664,7 @@ const FUNCTIONS = [
     desc:'EVA-principle overview panel: compliance rate by theme, total violations by tier, session risk score, IALA domain wheel. Designed per Camossi et al. (2023) exploratory visual analytics.',
     tags:['obj'], stk:['vts','instructor','cadet','provider','port'] },
   { id:'F4.2', cat:4, title:'Variable-Level Compliance Bar Chart',
-    desc:'Horizontal bar chart showing compliance rate for each of the 37 variables in a session. Colour-coded by risk tier. Click bar to see affected utterances.',
+    desc:'Horizontal bar chart showing compliance rate for each of the 36 variables in a session. Colour-coded by risk tier. Click bar to see affected utterances.',
     tags:['obj'], stk:['instructor','vts','cadet','partners'] },
   { id:'F4.3', cat:4, title:'7-Theme Radar Chart',
     desc:'Spider/radar chart displaying performance across all 7 SMCP themes simultaneously. Supports comparison between sessions or operators on a single chart.',

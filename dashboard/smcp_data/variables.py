@@ -8,6 +8,20 @@ training prioritisation.
 
 Source reference: IMO Standard Marine Communication Phrases (2001 edition),
 IALA VHF Communication Guidelines.
+
+KNOWN DEBT (flagged 2026-07-11, fix deferred): the 37 VARIABLES below (MAYDAY/
+PAN-PAN/SECURITE distress-call structure, V1.1-V7.x) are disconnected from the
+project's canonical reference. As of this date, `WP4.4 Activity guidelines
+FINAL.docx.md` (Annex 7.1) is the single main-reference variable list -- 36
+risk aspects across 7 themes (state addressee, message markers, sentence
+structure, unrecommended practices, prowords, communication codes, communication
+style) -- and this file's content does not match it. Worse, the IDs here
+(V1.1, V2.1, V4.2, ...) collide with the *different* real rule IDs used in
+`smcp_checker.py` / `corpus_mapping.py` for unrelated concepts -- a defect
+also documented in `corpus_mapping.py`. Do not read THEMES/VARIABLES below as
+authoritative; see `Variable_Coverage_Tracker.md` for the correct 36-item list.
+This file needs a deliberate rebuild (not a count edit) to actually reflect
+WP4.4's content -- tracked as a follow-up, not done in this pass.
 """
 
 # ── IALA Operational Domains ───────────────────────────────────────────────────

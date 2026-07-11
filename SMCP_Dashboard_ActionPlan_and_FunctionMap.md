@@ -1,7 +1,7 @@
 # SMCP Compliance Dashboard — Function Map & Prioritized Action Plan
 
 **Prepared for:** Franklin Nyairo
-**Target scope:** Full thesis build — 37 variables across 7 themes, rules + SentenceTransformers, IALA V-103 risk stratification, expert (SUS) validation
+**Target scope:** Full thesis build — 36 variables (risk aspects) across 7 themes, per the canonical WP4.4 Maritime Communication Risk Matrix (`WP4.4 Activity guidelines FINAL.docx.md`, Annex 7.1), rules + SentenceTransformers, IALA V-103 risk stratification, expert (SUS) validation
 **Input model:** Raw audio (chatter.ai ASR) **and** typed/spoken direct entry
 **Hosting direction:** Self-managed VPS (EU), with existing cPanel shared hosting used only as domain/front-door or for the static Learning Module
 **Date:** July 2026
@@ -12,7 +12,7 @@
 
 The live app is a single Streamlit file (`dashboard/app.py`, ~2,370 lines) on Streamlit Community Cloud. It looks like the thesis vision, but under the hood:
 
-- **Detection is 11 rule-based regex checks**, not 37 variables and not the rules-plus-semantic hybrid the proposal promises. This is the central gap.
+- **Detection is 11 rule-based regex checks**, not 36 variables and not the rules-plus-semantic hybrid the proposal promises. This is the central gap.
 - **Most pages render mock/sample data** (`data/sample_session.py`) with a fallback pattern; real uploads populate only part of it.
 - **No ASR, no SentenceTransformers, no LLM.** The audio upload is a placeholder that says "chatter.ai integration is configured" but is not wired to anything.
 - **Login and GDPR are disabled** (`authenticated=True`, `gdpr_accepted=True` hardcoded).
@@ -38,7 +38,7 @@ Status key: **✅ Done** (works on real data) · **🟡 Partial** (UI exists but
 ### Detection (5)
 | # | Function | Status | Notes |
 |---|----------|--------|-------|
-| 6 | 37-Variable SMCP Compliance Detection | 🟡 | **Only 11 of 37 rules implemented** in `smcp_checker.py`. Core gap. |
+| 6 | 36-Variable SMCP Compliance Detection | 🟡 | **Only 11 rules implemented, covering 18 of the 36 WP4.4 risk aspects** (several only partially/weakly, see `Variable_Coverage_Tracker.md`) in `smcp_checker.py`. Core gap. |
 | 7 | 7-Theme Classification | 🟡 | Themes exist as labels; not all 7 have real detectors. |
 | 8 | Per-Utterance Confidence Scoring | 🟡 | Present in sample data; not produced by a real model. |
 | 9 | Human Annotation Comparison | ⛔ | No annotation ingest or comparison. Required for Article I (precision/recall). |
@@ -96,7 +96,7 @@ Status key: **✅ Done** (works on real data) · **🟡 Partial** (UI exists but
 | 41 | GDPR Data Subject Rights Module | ⛔ | Not built (deletion/export on request). |
 | 42 | Research Data Export (Anonymised) | ⛔ | Not built. |
 
-**Summary:** roughly **6 done, ~18 partial/mock, ~18 missing.** The partials are mostly "real UI, fake data" — they become real once (a) detection reaches 37 variables and (b) a database exists to hold sessions over time.
+**Summary:** roughly **6 done, ~18 partial/mock, ~18 missing.** The partials are mostly "real UI, fake data" — they become real once (a) detection reaches full coverage of the 36 WP4.4 variables and (b) a database exists to hold sessions over time.
 
 ---
 
@@ -114,7 +114,7 @@ Everything here is a prerequisite for real data and expert validation.
 3. **Re-enable auth + minimal RBAC** (~1–2 d). Two roles to start: `instructor` and `operator/cadet`. Needed before any real recordings touch the system.
 4. **Wire the GDPR anonymisation stub into ingest** (~1 d). At minimum: strip/redact obvious PII from transcripts and record a deletion path. This is the honest floor for processing seafarer voice data and directly supports the GDPR/IACS framing in your proposal.
 
-### Phase 2 — The detection engine: 11 → 37 variables (the thesis core) · ~10–15 days
+### Phase 2 — The detection engine: 11 rules → full 36-variable coverage (the thesis core) · ~10–15 days
 This is the single most important body of work and the evidence base for RQ1.
 
 5. **Complete the rule-based checks** for all structurally-detectable variables (~5 d). Extend `smcp_checker.py` from 11 to cover every variable that is a pattern/structure test (message markers, sentence structure, prowords, unrecommended practices, digit-by-digit, etc.).

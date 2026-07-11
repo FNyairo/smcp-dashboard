@@ -33,6 +33,10 @@ _PROJECT_ROOT = Path(__file__).resolve().parent.parent
 if str(_PROJECT_ROOT) not in sys.path:
     sys.path.insert(0, str(_PROJECT_ROOT))
 from smcp_analysis import auth as smcp_auth  # noqa: E402
+# 2026-07: shared with mvp/app.py (HANDOVER.md "borrow from main" #2) — moved
+# to smcp_analysis/text_parsing.py so both apps use the same parser instead
+# of maintaining two copies of the same regex.
+from smcp_analysis.text_parsing import split_speaker_label as _split_speaker_label  # noqa: E402
 
 
 def _supabase_creds() -> tuple[str | None, str | None]:
@@ -980,106 +984,71 @@ def _render_session_report_this_session():
     # detail, cross-referenced against theme) by the heatmap immediately
     # below, so keeping both was showing the same domain scores twice.
 
-    col_a, col_b = st.columns([2, 1])
-
-    with col_a:
-        html('<div class="content-card"><div class="content-card-title">Compliance Heatmap &mdash; Theme &times; IALA Domain</div>')
-        hm = HEATMAP_DATA
-        import numpy as np
-        matrix_np = np.array(
-            [[v if v is not None else float("nan") for v in row]
-             for row in hm["matrix"]],
-            dtype=float,
-        )
-        # 2026-07: recoloured to the SAME discrete red/amber/green traffic-light
-        # bands used for compliance-rate badges elsewhere in the dashboard
-        # (see the cr_col / rec_col thresholds: <70% red, 70-85% amber, >=85%
-        # green -- e.g. lines using "#2ecc71" if cr >= 85 else "#f39c12" if
-        # cr >= 70 else "#e74c3c"). Previously this heatmap used its own
-        # independent 4-stop smooth gradient with different breakpoints, so a
-        # cell could look "amber" here while the identical percentage would
-        # render as "green" on the Home scorecard -- inconsistent at a glance.
-        # Paired [t,t] stops below create hard steps instead of a gradient.
-        _hm_lo, _hm_hi = 50, 100
-        _hm_t70 = (70 - _hm_lo) / (_hm_hi - _hm_lo)
-        _hm_t85 = (85 - _hm_lo) / (_hm_hi - _hm_lo)
-        fig_hm = go.Figure(go.Heatmap(
-            z=matrix_np,
-            x=hm["domains"],
-            y=hm["themes"],
-            colorscale=[
-                [0.0,        "#e74c3c"],
-                [_hm_t70,    "#e74c3c"],
-                [_hm_t70,    "#f39c12"],
-                [_hm_t85,    "#f39c12"],
-                [_hm_t85,    "#2ecc71"],
-                [1.0,        "#2ecc71"],
-            ],
-            zmin=_hm_lo, zmax=_hm_hi,
-            text=[[f"{v:.0f}%" if not (v != v) else "—"
-                   for v in row] for row in matrix_np],
-            texttemplate="%{text}",
-            textfont=dict(size=11, color="#ffffff"),
-            hovertemplate="<b>%{y}</b><br>%{x}<br>Compliance: %{z:.1f}%<extra></extra>",
-            showscale=True,
-            colorbar=dict(
-                title=dict(text="Compliance %", font=dict(color="#b0c4d8", size=11)),
-                tickfont=dict(color="#b0c4d8", size=10),
-                bgcolor="rgba(0,0,0,0)",
-                outlinecolor="rgba(0,0,0,0)",
-            ),
-        ))
-        fig_hm.update_layout(
-            paper_bgcolor="rgba(0,0,0,0)",
-            plot_bgcolor="rgba(0,0,0,0)",
-            font=dict(color="#e8edf5", family="Hedvig Letters Sans"),
-            height=280,
-            margin=dict(l=10, r=10, t=10, b=10),
-            xaxis=dict(tickfont=dict(size=10), color="#b0c4d8"),
-            yaxis=dict(tickfont=dict(size=10), color="#b0c4d8", autorange="reversed"),
-        )
-        st.plotly_chart(fig_hm, use_container_width=True, config={"displayModeBar": False})
-        html("</div>")
-
-    with col_b:
-        # 2026-07: replaced the severity donut chart with a ranked gap list.
-        # A 3-slice donut (Critical/High/Advisory) only ever shows a coarse
-        # count split that a single-line summary already conveys -- it forces
-        # a second chart TYPE onto the page without adding information beyond
-        # this same ranked list, already showing the specific variable (not
-        # just the risk tier). Consolidating on one visualization vocabulary (ranked
-        # list + the red/amber/green heatmap) instead of also maintaining a
-        # pie/donut renderer, per the earlier decision to standardize on a
-        # small fixed set of chart types rather than one-of-each-kind.
-        html('<div class="content-card"><div class="content-card-title">Top Compliance Gaps</div>')
-        risk_rank   = {"Critical": 0, "High": 1, "Advisory": 2}
-        risk_colors = {"Critical": "#e74c3c", "High": "#f39c12", "Advisory": "#26a7df"}
-        risk_icons  = {"Critical": "&#128721;", "High": "&#9888;&#65039;", "Advisory": "&#8505;&#65039;"}
-        total_viol  = len(VIOLATIONS)
-        vf = _get_sd("VIOLATION_FREQUENCY") or []
-        ranked_gaps = sorted(vf, key=lambda x: (risk_rank.get(x["risk"], 3), -x["count"]))[:5]
-
-        html(
-            f'<div style="font-size:0.78rem;color:#7a8fa6;margin-bottom:14px;">'
-            f'{total_viol} violations detected across {len(vf)} distinct variables</div>'
-        )
-        if not ranked_gaps:
-            html('<div style="padding:20px;text-align:center;color:#7a8fa6;font-size:0.85rem;">No violations recorded.</div>')
-        for g in ranked_gaps:
-            col = risk_colors.get(g["risk"], "#26a7df")
-            pct = round(100 * g["count"] / total_viol, 1) if total_viol else 0.0
-            html(
-                f'<div style="margin-bottom:10px;">'
-                f'<div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:4px;">'
-                f'<span style="font-size:0.82rem;color:#e8edf5;">{risk_icons.get(g["risk"],"")} '
-                f'<b>{g["variable_id"]}</b> &nbsp;{g.get("theme","")}</span>'
-                f'<span style="font-size:0.8rem;font-weight:700;color:{col};">{g["count"]}</span>'
-                f'</div>'
-                f'<div style="background:rgba(255,255,255,0.06);border-radius:4px;height:6px;overflow:hidden;">'
-                f'<div style="background:{col};width:{pct}%;height:100%;"></div>'
-                f'</div></div>'
-            )
-        html("</div>")
+    # 2026-07: dropped the "Top Compliance Gaps" ranked-list widget that used
+    # to sit next to this heatmap in a 2:1 column split. It duplicated
+    # information already shown twice over -- the same variable_id/risk/count
+    # data is in the Violation Detail Table immediately below (row-level) and
+    # the same theme x domain compliance pattern is already in this heatmap
+    # (aggregate-level) -- without adding a new axis of information, so it was
+    # flagged as the one genuinely redundant visualization on this page
+    # (HANDOVER.md 2026-07-11, item 4). The heatmap now runs full width.
+    html('<div class="content-card"><div class="content-card-title">Compliance Heatmap &mdash; Theme &times; IALA Domain</div>')
+    hm = HEATMAP_DATA
+    import numpy as np
+    matrix_np = np.array(
+        [[v if v is not None else float("nan") for v in row]
+         for row in hm["matrix"]],
+        dtype=float,
+    )
+    # 2026-07: recoloured to the SAME discrete red/amber/green traffic-light
+    # bands used for compliance-rate badges elsewhere in the dashboard
+    # (see the cr_col / rec_col thresholds: <70% red, 70-85% amber, >=85%
+    # green -- e.g. lines using "#2ecc71" if cr >= 85 else "#f39c12" if
+    # cr >= 70 else "#e74c3c"). Previously this heatmap used its own
+    # independent 4-stop smooth gradient with different breakpoints, so a
+    # cell could look "amber" here while the identical percentage would
+    # render as "green" on the Home scorecard -- inconsistent at a glance.
+    # Paired [t,t] stops below create hard steps instead of a gradient.
+    _hm_lo, _hm_hi = 50, 100
+    _hm_t70 = (70 - _hm_lo) / (_hm_hi - _hm_lo)
+    _hm_t85 = (85 - _hm_lo) / (_hm_hi - _hm_lo)
+    fig_hm = go.Figure(go.Heatmap(
+        z=matrix_np,
+        x=hm["domains"],
+        y=hm["themes"],
+        colorscale=[
+            [0.0,        "#e74c3c"],
+            [_hm_t70,    "#e74c3c"],
+            [_hm_t70,    "#f39c12"],
+            [_hm_t85,    "#f39c12"],
+            [_hm_t85,    "#2ecc71"],
+            [1.0,        "#2ecc71"],
+        ],
+        zmin=_hm_lo, zmax=_hm_hi,
+        text=[[f"{v:.0f}%" if not (v != v) else "—"
+               for v in row] for row in matrix_np],
+        texttemplate="%{text}",
+        textfont=dict(size=11, color="#ffffff"),
+        hovertemplate="<b>%{y}</b><br>%{x}<br>Compliance: %{z:.1f}%<extra></extra>",
+        showscale=True,
+        colorbar=dict(
+            title=dict(text="Compliance %", font=dict(color="#b0c4d8", size=11)),
+            tickfont=dict(color="#b0c4d8", size=10),
+            bgcolor="rgba(0,0,0,0)",
+            outlinecolor="rgba(0,0,0,0)",
+        ),
+    ))
+    fig_hm.update_layout(
+        paper_bgcolor="rgba(0,0,0,0)",
+        plot_bgcolor="rgba(0,0,0,0)",
+        font=dict(color="#e8edf5", family="Hedvig Letters Sans"),
+        height=320,
+        margin=dict(l=10, r=10, t=10, b=10),
+        xaxis=dict(tickfont=dict(size=10), color="#b0c4d8"),
+        yaxis=dict(tickfont=dict(size=10), color="#b0c4d8", autorange="reversed"),
+    )
+    st.plotly_chart(fig_hm, use_container_width=True, config={"displayModeBar": False})
+    html("</div>")
 
     html('<div class="content-card"><div class="content-card-title">Violation Detail Table</div>')
     _risk_badge = {
@@ -1122,7 +1091,8 @@ def _render_session_report_trend():
     ring-metric widget (its numbers are the same theme/domain scores already
     shown in This Session, just redrawn as rings, plus a delta already
     restated below as a one-line caption) and the Violation Frequency bar
-    chart (same data as This Session's Top Compliance Gaps list). What's
+    chart (same data as This Session's ranked-gaps list, since removed
+    2026-07 -- see _render_session_report_this_session). What's
     left is the two things that only exist here -- trend over time, not a
     single-session snapshot: the compliance trend line, and one theme/domain
     trend chart the user can toggle between instead of viewing both a radar
@@ -2008,42 +1978,10 @@ def _format_pill(label: str, color: str, tooltip: str) -> str:
     )
 
 
-# Matches a leading "SPEAKER:" / "SPEAKER -" / "SPEAKER –" label at the start
-# of a line, e.g. "VESSEL: entering your area, over." or "STATION VTS - good
-# morning." Captures the label and the remaining utterance text separately.
-_SPEAKER_LABEL_RE = re.compile(
-    r"^\s*([A-Za-z][A-Za-z0-9 .]{0,22}?)\s*[:\-–—]\s+(.+)$"
-)
-
-
-def _split_speaker_label(text: str) -> tuple[str, str]:
-    """Text-format speaker parsing (NOT audio speaker recognition).
-
-    If ``text`` already starts with an explicit "VESSEL:" / "STATION VTS -"
-    style label — the convention used throughout this project's practice
-    scenarios — split it into (speaker, utterance). Otherwise return
-    ("", text) unchanged so callers fall back to whatever speaker value
-    (if any) they already have.
-
-    This only reads a label that a human already wrote at the start of the
-    line; it does not infer who is speaking from tone, voice, or content.
-    True speaker recognition — identifying who is talking from the audio
-    itself — is a separate, audio-side capability tracked in
-    SMCP_Dashboard_TwoIncrement_Plan.md under the Increment 2 input-router
-    work (see BACKLOG.md).
-    """
-    if not text:
-        return "", text
-    m = _SPEAKER_LABEL_RE.match(text)
-    if not m:
-        return "", text
-    label, rest = m.group(1).strip(), m.group(2).strip()
-    # Guard against false positives, e.g. a timestamp-like prefix or a
-    # full clause that happens to contain a colon — only treat this as a
-    # speaker label if it's short, like a callsign or role word.
-    if not rest or len(label.split()) > 3 or len(label) > 22:
-        return "", text
-    return label.upper(), rest
+# _split_speaker_label() now lives in smcp_analysis/text_parsing.py (imported
+# near the top of this file as `_split_speaker_label`) so mvp/app.py can share
+# the exact same parser instead of duplicating the regex. See that module's
+# docstring for the full explanation of what this does and doesn't do.
 
 
 def page_upload_session():

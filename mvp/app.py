@@ -7,12 +7,20 @@ This version calls the REAL evaluated detection engine — now extracted
 into the standalone package smcp_analysis/ at the project root
 (Two-Increment Plan, Increment 1) — the same code that produced
 dashboard/eval_results_real_after_fix.csv against the 2,238-turn annotated
-corpus. It then filters the engine's output down to the 3 variables frozen
-for this MVP (see SMCP_Dashboard_MVP_Scope.md):
+corpus. It then filters the engine's output down to the 5 variables scoped
+for this MVP (see SMCP_Dashboard_MVP_Scope.md — Core + Borderline; expanded
+from 3 to 5 on 2026-07-11, HANDOVER.md §5 item 2, no new engineering, both
+rules were already implemented and evaluated):
 
+    Core (ship as-is):
     V1.1  Identification    F1 0.995  risk = Critical
     V2.1  QUESTION marker   F1 0.791  risk = High
     V4.3  Contractions      F1 0.972  risk = Advisory
+
+    Borderline (included, reported honestly — see SMCP_Dashboard_MVP_Scope.md
+    for why these numbers are weak and what "borderline" means here):
+    V4.2  No colloquial expressions   F1 0.264  risk = Advisory
+    V3.1  Transmission <= 40 words    F1 0.226  risk = High
 
 NEW in Increment 1: every analysed session is PERSISTED — to Supabase
 Postgres (EU) when SUPABASE_URL / SUPABASE_KEY are configured in
@@ -20,24 +28,31 @@ Postgres (EU) when SUPABASE_URL / SUPABASE_KEY are configured in
 file (smcp_sessions.db at the project root) so the MVP is testable
 offline today. A Session History page lists everything saved.
 
-Everything else (the other 8 implemented rules, the other 34 corpus
+Everything else (the other 6 implemented rules, the other 28 corpus
 variables, semantic matching, real audio transcription, auth, hosting)
 is intentionally NOT surfaced here.
 
 HOW TO RUN
 ----------
-    pip install streamlit requests
+    pip install streamlit requests pandas plotly
     streamlit run mvp/app.py
+
+(pandas/plotly added 2026-07-11 for the borrowed Violation Detail Table and
+Session Timeline chart — see HANDOVER.md §5 item 3.)
 
 This file must live in the `mvp/` folder alongside the rest of the SMCP
 Dashboard project, since it imports the smcp_analysis/ package from the
 project root.
 """
 
+import io
+import csv
 import sys
 from pathlib import Path
 
 import streamlit as st
+import pandas as pd
+import plotly.graph_objects as go
 
 # ═════════════════════════════════════════════════════════════════════════
 # IMPORT THE REAL EVALUATED ENGINE (standalone package, Increment 1)
@@ -56,6 +71,10 @@ try:
     from smcp_analysis import RULES, analyse_utterances
     from smcp_analysis.storage import SessionStore, StorageError, pseudonymize_operator_id
     from smcp_analysis import auth as smcp_auth
+    # 2026-07-11 (HANDOVER.md §5 item 3): same plain-text speaker-label
+    # parser dashboard/app.py uses, shared via smcp_analysis/text_parsing.py
+    # so the two apps don't maintain two copies of the same regex.
+    from smcp_analysis.text_parsing import split_speaker_label
 except ImportError as exc:  # pragma: no cover
     st.set_page_config(page_title="SMCP Compliance Dashboard — Error")
     st.error(
@@ -96,7 +115,10 @@ def _supabase_creds() -> tuple[str | None, str | None]:
 
 
 # ═════════════════════════════════════════════════════════════════════════
-# CONFIG — MVP scope frozen to these 3 variable IDs only
+# CONFIG — MVP scope: 3 core rules + 2 scope-approved borderline rules
+# (SMCP_Dashboard_MVP_Scope.md; expanded from 3 to 5 on 2026-07-11 per
+# HANDOVER.md §5 item 2 — both borderline rules were already implemented
+# and evaluated, this just un-hides them from the MVP's filtered view)
 # ═════════════════════════════════════════════════════════════════════════
 
 st.set_page_config(
@@ -110,14 +132,24 @@ st.set_page_config(
 # measured against the 2,238-turn annotated corpus
 # (dashboard/eval_results_real_after_fix.csv). This is a corpus-level number,
 # not a live per-utterance confidence score.
-F1_PCT = {"V1.1": 99.5, "V2.1": 79.1, "V4.3": 97.2}
+#
+# V4.2 (0.264) and V3.1 (0.226) are the "borderline" tier from
+# SMCP_Dashboard_MVP_Scope.md — included and reported honestly, not polished
+# further. Their confidence numbers are genuinely weak; the UI does not hide
+# that (see render_risk_bar, which shows this same number to the user).
+F1_PCT = {"V1.1": 99.5, "V2.1": 79.1, "V4.3": 97.2, "V4.2": 26.4, "V3.1": 22.6}
 
-SHORT_NAME = {"V1.1": "Identification", "V2.1": "QUESTION Marker", "V4.3": "Contractions"}
+SHORT_NAME = {
+    "V1.1": "Identification", "V2.1": "QUESTION Marker", "V4.3": "Contractions",
+    "V4.2": "Colloquial Expressions", "V3.1": "Transmission Length",
+}
 
 MODULE_MAP = {
     "V1.1": "Module 1: Vessel Identification & Initial Contact",
     "V2.1": "Module 2: Message Markers",
     "V4.3": "Module 4: Standard Phraseology & Avoiding Ambiguity",
+    "V4.2": "Module 4: Standard Phraseology & Avoiding Ambiguity",
+    "V3.1": "Module 3: Sentence Structure",
 }
 
 RISK_COLORS = {"CRITICAL": "#e63946", "HIGH": "#f4a300", "ADVISORY": "#ffd60a"}
@@ -126,7 +158,7 @@ RISK_RANK = {"Critical": 0, "High": 1, "Advisory": 2}
 # Ordered Critical -> High -> Advisory using the REAL risk tier from RULES,
 # not an assumed one.
 MVP_RULE_IDS = sorted(
-    ["V1.1", "V2.1", "V4.3"],
+    ["V1.1", "V2.1", "V4.3", "V4.2", "V3.1"],
     key=lambda rid: RISK_RANK[_RULES_BY_ID[rid]["risk"]],
 )
 
@@ -212,34 +244,111 @@ def render_risk_bar(rule_id: str, count: int, max_count: int):
     )
 
 
+# 2026-07-11 (HANDOVER.md §5 item 3): Session Timeline chart and Violation
+# Detail Table, borrowed from dashboard/app.py's This Session tab
+# (_render_session_report_this_session). This is the MVP's first chart-based
+# visual — everything else on this page is HTML/CSS. Kept as two small,
+# self-contained functions rather than the dashboard's inline styling so
+# they're easy to remove again if that turns out to break the MVP's
+# deliberately minimal feel.
+
+_TIMELINE_RISK_COLOR = {
+    "Critical": "#e63946", "High": "#f4a300", "Advisory": "#ffd60a", "OK": "#2ecc71",
+}
+
+
+def render_session_timeline(utterances: list[dict]):
+    """Plot each utterance as a point coloured by its worst MVP-scope risk
+    tier. X-axis uses the utterance's timestamp when the input had one (e.g.
+    CSV upload); typed/pasted transcripts have no real clock time, so those
+    fall back to utterance order (#1, #2, ...) instead of a blank axis.
+    """
+    if not utterances:
+        return
+    rows = []
+    for u in utterances:
+        risk = u["violations"][0]["risk"] if u["violations"] else "OK"
+        label = u["violations"][0]["variable_id"] if u["violations"] else "✓"
+        x = u.get("timestamp") or f"#{u['id']}"
+        rows.append({
+            "x": x, "speaker": u["speaker"], "risk": risk,
+            "label": label,
+            "excerpt": u["text"][:60] + ("…" if len(u["text"]) > 60 else ""),
+        })
+    df_tl = pd.DataFrame(rows)
+    fig = go.Figure()
+    for risk_tier, color in _TIMELINE_RISK_COLOR.items():
+        sub = df_tl[df_tl["risk"] == risk_tier]
+        if sub.empty:
+            continue
+        fig.add_trace(go.Scatter(
+            x=sub["x"], y=sub["speaker"], mode="markers+text",
+            marker=dict(size=13, color=color,
+                        line=dict(width=1.5, color="rgba(255,255,255,0.3)")),
+            text=sub["label"], textposition="top center",
+            textfont=dict(size=9, color="#e0f2fe"),
+            hovertemplate="<b>%{customdata[0]}</b><br>%{customdata[1]}<br>"
+                          "Risk: " + risk_tier + "<extra></extra>",
+            customdata=sub[["x", "excerpt"]].values,
+            name=risk_tier,
+        ))
+    fig.update_layout(
+        paper_bgcolor="rgba(0,0,0,0)",
+        plot_bgcolor="rgba(255,255,255,0.03)",
+        font=dict(color="#e0f2fe"),
+        height=220,
+        margin=dict(l=10, r=10, t=10, b=10),
+        xaxis=dict(showgrid=False, color="#93c5e6", tickfont=dict(size=10)),
+        yaxis=dict(showgrid=False, color="#93c5e6", tickfont=dict(size=11)),
+        legend=dict(orientation="h", y=-0.3, font=dict(size=10), bgcolor="rgba(0,0,0,0)"),
+    )
+    st.markdown("**Session Timeline**")
+    st.plotly_chart(fig, use_container_width=True, config={"displayModeBar": False})
+
+
+def render_violation_table(violations: list[dict], utterances: list[dict]):
+    """Full violation detail table (borrowed from dashboard/app.py's
+    Violation Detail Table) — one row per flagged utterance, MVP-scope
+    violations only.
+
+    The real engine's violation records (smcp_analysis/checker.py) carry
+    utterance_id but not speaker/timestamp directly, unlike the dashboard's
+    mock sample_session data — so speaker/timestamp are joined back in here
+    from the parent utterances list.
+    """
+    if not violations:
+        return
+    by_id = {u["id"]: u for u in utterances}
+    risk_badge = {"Critical": "🔴 Critical", "High": "🟠 High", "Advisory": "🔵 Advisory"}
+    df_v = pd.DataFrame([
+        {
+            "Speaker":  by_id.get(v["utterance_id"], {}).get("speaker", ""),
+            "Time":     by_id.get(v["utterance_id"], {}).get("timestamp", ""),
+            "Variable": v["variable_id"],
+            "Risk":     risk_badge.get(v["risk"], v["risk"]),
+            "Issue":    v["description"],
+            "Expected SMCP phrase": v.get("expected_smcp", ""),
+            "Excerpt":  v.get("text_excerpt", ""),
+        }
+        for v in violations
+    ])
+    st.markdown("**Violation Detail Table**")
+    st.dataframe(df_v, use_container_width=True, hide_index=True)
+
+
 # ═════════════════════════════════════════════════════════════════════════
 # ANALYSIS — real engine (smcp_analysis.analyse_utterances), MVP-filtered
 # ═════════════════════════════════════════════════════════════════════════
 
-def analyze_transcript(raw_text: str) -> dict:
-    """Run the REAL detection engine, then filter its output to the 3
-    variables frozen for this MVP (V1.1, V2.1, V4.3).
+def _analyze_rows(rows: list[dict]) -> dict | None:
+    """Shared core of analyze_transcript() / analyze_csv_rows(): run the REAL
+    engine on already-parsed utterance rows, then filter its output to the 5
+    variables scoped for this MVP (V1.1, V2.1, V4.3, V4.2, V3.1).
 
-    One utterance per non-empty line. Lines may optionally be formatted as
-    "Speaker: utterance text" — if no colon is present the whole line is
-    treated as the utterance with an "Unknown" speaker.
-
-    The engine itself runs all 11 of its implemented rules against every
-    utterance (exactly as it did for the corpus evaluation); this function
-    simply hides everything outside the MVP's 3-variable scope from the
-    session's results.
+    Both the "Paste Text" tab and the "Upload CSV" tab (2026-07-11,
+    HANDOVER.md §5 item 3) funnel into this one function so there is a
+    single place the MVP-scope filter is applied.
     """
-    lines = [ln.strip() for ln in raw_text.splitlines() if ln.strip()]
-    rows = []
-    for line in lines:
-        if ":" in line:
-            speaker, _, content = line.partition(":")
-            speaker, content = speaker.strip(), content.strip()
-        else:
-            speaker, content = "Unknown", line
-        if content:
-            rows.append({"speaker": speaker, "utterance": content})
-
     if not rows:
         return None
 
@@ -267,6 +376,50 @@ def analyze_transcript(raw_text: str) -> dict:
         "total_utterances": total,
         "compliance_rate": compliance_rate,
     }
+
+
+def analyze_transcript(raw_text: str) -> dict | None:
+    """Parse pasted VHF dialogue text into rows, then run _analyze_rows().
+
+    One utterance per non-empty line. Lines may optionally be formatted as
+    "Speaker: utterance text" or "Speaker - utterance text" (the same
+    split_speaker_label() convention dashboard/app.py uses for its DOCX
+    upload — 2026-07-11, HANDOVER.md §5 item 3) — if no label is recognised
+    the whole line is treated as the utterance with an "Unknown" speaker.
+    """
+    lines = [ln.strip() for ln in raw_text.splitlines() if ln.strip()]
+    rows = []
+    for line in lines:
+        speaker, content = split_speaker_label(line)
+        if not speaker:
+            speaker, content = "Unknown", line
+        if content:
+            rows.append({"speaker": speaker, "utterance": content})
+    return _analyze_rows(rows)
+
+
+def analyze_csv_rows(rows: list[dict]) -> dict | None:
+    """Borrowed from dashboard/app.py's page_upload_session() CSV branch
+    (2026-07-11, HANDOVER.md §5 item 3) — same speaker/timestamp/utterance
+    column convention, same empty-speaker fallback via split_speaker_label().
+
+    Expected columns (case-insensitive): speaker, timestamp (or time/ts),
+    utterance (or text/message/transcript). Only utterance is required —
+    analyse_utterances() itself accepts any of those four text-field names
+    and treats a missing speaker/timestamp as blank.
+    """
+    for r in rows:
+        if not str(r.get("speaker", "")).strip():
+            utt_key = next(
+                (k for k in ("utterance", "text", "message", "transcript") if r.get(k)),
+                None,
+            )
+            if utt_key:
+                sp, utt = split_speaker_label(str(r[utt_key]))
+                if sp:
+                    r["speaker"] = sp
+                    r[utt_key] = utt
+    return _analyze_rows(rows)
 
 
 # ═════════════════════════════════════════════════════════════════════════
@@ -414,7 +567,12 @@ def page_analyze():
              "is never saved.",
     )
 
-    tab_text, tab_audio = st.tabs(["📋 Paste Text", "🎙️ Upload Audio"])
+    # 2026-07-11 (HANDOVER.md §5 item 3): added the CSV tab, borrowed from
+    # dashboard/app.py's page_upload_session() CSV branch. Still no XLSX/DOCX/
+    # audio parsing here — that stays out of the MVP's frozen scope.
+    tab_text, tab_csv, tab_audio = st.tabs(
+        ["📋 Paste Text", "📄 Upload CSV", "🎙️ Upload Audio"]
+    )
 
     with tab_text:
         st.text_area(
@@ -427,6 +585,16 @@ def page_analyze():
                         "Maya VTS: QUESTION — what is your ETA?",
         )
 
+    with tab_csv:
+        st.file_uploader(
+            "Upload a CSV transcript (speaker, timestamp, utterance columns)",
+            type=["csv"],
+            key="uploaded_csv",
+            help="Same column convention as the main dashboard's Upload "
+                 "Session page — speaker and timestamp columns are optional; "
+                 "utterance (or text/message/transcript) is required.",
+        )
+
     with tab_audio:
         uploaded = st.file_uploader("Upload a VHF recording", type=["wav", "mp3"], key="uploaded_audio")
         if uploaded is not None:
@@ -435,43 +603,61 @@ def page_analyze():
 
     if st.button("Analyze"):
         uploaded_audio = st.session_state.get("uploaded_audio")
+        uploaded_csv = st.session_state.get("uploaded_csv")
         pasted_text = st.session_state.get("pasted_text", "")
 
-        transcript = None
-        if uploaded_audio is not None:
+        analysis, transcript, source = None, None, None
+        st.session_state["used_audio_sample"] = False
+
+        if uploaded_csv is not None:
+            try:
+                content = uploaded_csv.read().decode("utf-8", errors="replace")
+                csv_rows = [r for r in csv.DictReader(io.StringIO(content))
+                            if any(str(v).strip() for v in r.values())]
+            except Exception as exc:
+                st.error(f"Could not read CSV: {exc}")
+                csv_rows = []
+            if csv_rows:
+                analysis = analyze_csv_rows(csv_rows)
+                transcript = content
+                source = "csv"
+            else:
+                st.warning("That CSV had no usable rows.")
+        elif uploaded_audio is not None:
             transcript = SAMPLE_AUDIO_TRANSCRIPT
             st.session_state["used_audio_sample"] = True
+            analysis = analyze_transcript(transcript)
+            source = "audio_sample"
         elif pasted_text.strip():
             transcript = pasted_text
-            st.session_state["used_audio_sample"] = False
-        else:
-            st.warning("Paste a transcript or upload an audio file first.")
-
-        if transcript:
             analysis = analyze_transcript(transcript)
+            source = "typed"
+        else:
+            st.warning("Paste a transcript, upload a CSV, or upload an audio file first.")
+
+        if analysis:
             st.session_state["analysis"] = analysis
 
             # ── Persist the session (Increment 1: no more data loss) ──────
-            if analysis:
-                source = ("audio_sample" if st.session_state["used_audio_sample"]
-                          else "typed")
-                store = get_store()
-                user = st.session_state.get("auth_user")
-                raw_operator_id = st.session_state.get("operator_id_raw", "")
-                try:
-                    sid = store.save_session(
-                        analysis,
-                        transcript=transcript,
-                        source=source,
-                        operator_id=pseudonymize_operator_id(raw_operator_id),
-                        engine_version=getattr(smcp_analysis, "__version__", ""),
-                        access_token=user.access_token if user else None,
-                        user_id=user.id if user else None,
-                    )
-                    st.session_state["last_saved"] = (sid, store.backend)
-                except StorageError as exc:
-                    st.session_state["last_saved"] = None
-                    st.error(f"Session analysed but NOT saved: {exc}")
+            store = get_store()
+            user = st.session_state.get("auth_user")
+            raw_operator_id = st.session_state.get("operator_id_raw", "")
+            try:
+                sid = store.save_session(
+                    analysis,
+                    transcript=transcript,
+                    source=source,
+                    operator_id=pseudonymize_operator_id(raw_operator_id),
+                    engine_version=getattr(smcp_analysis, "__version__", ""),
+                    access_token=user.access_token if user else None,
+                    user_id=user.id if user else None,
+                )
+                st.session_state["last_saved"] = (sid, store.backend)
+            except StorageError as exc:
+                st.session_state["last_saved"] = None
+                st.error(f"Session analysed but NOT saved: {exc}")
+        elif uploaded_csv is None:
+            st.session_state["analysis"] = None
 
     # ── Results ──────────────────────────────────────────────────────────
     analysis = st.session_state.get("analysis")
@@ -508,7 +694,13 @@ def page_analyze():
             f"{risk_counts['Advisory']} advisory."
         )
 
-        with st.expander("Show utterance-level detail"):
+        st.write("")
+        render_session_timeline(analysis["utterances"])
+
+        st.write("")
+        render_violation_table(analysis["violations"], analysis["utterances"])
+
+        with st.expander("Show all utterances (including compliant ones)"):
             for u in analysis["utterances"]:
                 if u["violations"]:
                     tags = ", ".join(v["variable_id"] for v in u["violations"])

@@ -439,6 +439,13 @@ def init_state():
     st.session_state.setdefault("auth_user", None)     # smcp_auth.AuthUser | None
     st.session_state.setdefault("gdpr_consent", False)
     st.session_state.setdefault("login_error", None)
+    # 2026-07-11: "Clear" buttons for the CSV/audio uploaders (see
+    # page_analyze). st.file_uploader can't be emptied by assigning to its
+    # session_state key directly, so each Clear button instead bumps a
+    # generation counter that's baked into the uploader's key -- a new key
+    # makes Streamlit mount a fresh, empty uploader widget.
+    st.session_state.setdefault("csv_key_gen", 0)
+    st.session_state.setdefault("audio_key_gen", 0)
 
 
 # ═════════════════════════════════════════════════════════════════════════
@@ -555,6 +562,27 @@ def page_home():
 # ═════════════════════════════════════════════════════════════════════════
 # PAGE 2 — LOAD & ANALYZE
 # ═════════════════════════════════════════════════════════════════════════
+# 2026-07-11: "Clear" / "start over" callbacks for each input tab. Each one
+# also wipes any currently-displayed analysis, since leaving old results on
+# screen after the user asked to clear their input would be confusing.
+
+def _clear_pasted_text():
+    st.session_state["pasted_text"] = ""
+    st.session_state["analysis"] = None
+    st.session_state["last_saved"] = None
+
+
+def _clear_csv_upload():
+    st.session_state["csv_key_gen"] += 1   # forces a fresh, empty uploader
+    st.session_state["analysis"] = None
+    st.session_state["last_saved"] = None
+
+
+def _clear_audio_upload():
+    st.session_state["audio_key_gen"] += 1  # forces a fresh, empty uploader
+    st.session_state["analysis"] = None
+    st.session_state["last_saved"] = None
+
 
 def page_analyze():
     st.markdown("## 📤 Load & Analyze")
@@ -574,6 +602,9 @@ def page_analyze():
         ["📋 Paste Text", "📄 Upload CSV", "🎙️ Upload Audio"]
     )
 
+    csv_uploader_key = f"uploaded_csv_{st.session_state['csv_key_gen']}"
+    audio_uploader_key = f"uploaded_audio_{st.session_state['audio_key_gen']}"
+
     with tab_text:
         st.text_area(
             "Paste VHF dialogue (one utterance per line, e.g. "
@@ -584,26 +615,29 @@ def page_analyze():
                         "Vessel Horizon: We don't copy, say again.\n"
                         "Maya VTS: QUESTION — what is your ETA?",
         )
+        st.button("🗑️ Clear text", key="clear_text_btn", on_click=_clear_pasted_text)
 
     with tab_csv:
         st.file_uploader(
             "Upload a CSV transcript (speaker, timestamp, utterance columns)",
             type=["csv"],
-            key="uploaded_csv",
+            key=csv_uploader_key,
             help="Same column convention as the main dashboard's Upload "
                  "Session page — speaker and timestamp columns are optional; "
                  "utterance (or text/message/transcript) is required.",
         )
+        st.button("🗑️ Clear upload / start over", key="clear_csv_btn", on_click=_clear_csv_upload)
 
     with tab_audio:
-        uploaded = st.file_uploader("Upload a VHF recording", type=["wav", "mp3"], key="uploaded_audio")
+        uploaded = st.file_uploader("Upload a VHF recording", type=["wav", "mp3"], key=audio_uploader_key)
         if uploaded is not None:
             st.info("Audio uploaded. Functionality in progress—sample data will "
                     "be used for demonstration.")
+        st.button("🗑️ Clear upload / start over", key="clear_audio_btn", on_click=_clear_audio_upload)
 
     if st.button("Analyze"):
-        uploaded_audio = st.session_state.get("uploaded_audio")
-        uploaded_csv = st.session_state.get("uploaded_csv")
+        uploaded_audio = st.session_state.get(audio_uploader_key)
+        uploaded_csv = st.session_state.get(csv_uploader_key)
         pasted_text = st.session_state.get("pasted_text", "")
 
         analysis, transcript, source = None, None, None

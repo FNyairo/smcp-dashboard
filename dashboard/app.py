@@ -370,10 +370,16 @@ def _build_session_data(result, meta, fname):
             "action":  "Practise REQUEST / ADVISE / CONFIRM markers before information-seeking transmissions.",
             "est_minutes": 15,
         },
+        # 2026-07-27: V2.7 was re-scoped from "intention marker missing" to
+        # "modal verb present" (see smcp_analysis/checker.py — the rule's
+        # polarity was inverted against the corpus). Remediation advice
+        # updated to match; the rule now lives under Unrecommended Practices.
         "V2.7": {
-            "module":  "SMCP Module 2 — Message Markers",
-            "section": "§2.3 Intention Markers",
-            "action":  "Practise prefixing intention statements with INTEND TO / WILL.",
+            "module":  "SMCP Module 4 — Unrecommended Practices",
+            "section": "§4.1 Direct Phrasing",
+            "action":  "Replace modal verbs (may / might / could / should / will) with "
+                       "direct statements: 'CONTACT the pilot on channel 67', not "
+                       "'you may contact the pilot'.",
             "est_minutes": 15,
         },
         "V3.1": {
@@ -385,7 +391,12 @@ def _build_session_data(result, meta, fname):
         "V4.2": {
             "module":  "SMCP Module 4 — Unrecommended Practices",
             "section": "§4.2 Prohibited Expressions",
-            "action":  "Review the list of prohibited colloquialisms. Replace with SMCP-approved equivalents.",
+            # 2026-07-27: V4.2 now also flags forms of politeness (please,
+            # thank you, good morning, welcome) — 98.7% of this rule's gold
+            # signal in the WP4.3 corpus. Advice widened accordingly.
+            "action":  "Review the list of prohibited colloquialisms and social "
+                       "phrases. Drop greetings and politeness forms (please, "
+                       "thank you, good morning) — they are not part of SMCP.",
             "est_minutes": 10,
         },
         "V5.1": {
@@ -663,17 +674,24 @@ NAV_ITEMS = {
 # engine's V2.5 has nothing to do with the Learning Module's own "2.5"), so
 # this is a hand-verified content match, not a numeric lookup.
 #
-# 3 of 11 rules (all of "Message Markers": V2.1 question / V2.5 request-advise
-# / V2.7 intention) have NO matching content in the Learning Module at all --
-# it never covers the QUESTION/REQUEST/ADVISE/INSTRUCTION/INTEND-TO markers.
-# That's a real content gap, not a linking bug; flagged explicitly wherever
-# this mapping is used rather than silently linking to unrelated material.
+# 3 of 11 rules (V2.1 question / V2.5 request-advise, both "Message Markers",
+# plus V2.7) have NO matching content in the Learning Module at all -- it
+# never covers the QUESTION/REQUEST/ADVISE/INSTRUCTION markers, nor the use of
+# modal verbs. That's a real content gap, not a linking bug; flagged
+# explicitly wherever this mapping is used rather than silently linking to
+# unrelated material.
+#
+# 2026-07-27: V2.7 was re-scoped from "intention marker" to "modal verbs"
+# (Unrecommended Practices). It remains a gap -- the Learning Module's §4
+# covers slang and abbreviations but says nothing about modal/hedged phrasing.
+# Worth adding as Learning Module content; tracked in the backlog rather than
+# mislinked to §4.3 Slang, which is a different failure mode.
 RULE_TO_LEARNING_MODULE = {
     "V1.1": 1,     # 1.1 Opening Call Format -- exact match
     "V1.2": 2,     # 1.2 Station Identification -- Both Parties -- exact match
     "V2.1": None,  # gap: no "QUESTION marker" content in the Learning Module
     "V2.5": None,  # gap: no "REQUEST/ADVISE/INFORMATION" marker content
-    "V2.7": None,  # gap: no "INTEND TO / WILL" marker content
+    "V2.7": None,  # gap: no modal-verb / hedged-phrasing content (see note above)
     "V3.1": 15,    # 3.3 Single-Clause Sentences -- closest available, not exact
     "V4.2": 19,    # 4.3 Slang and Informal Language -- exact match
     "V4.3": 18,    # 4.2 Non-SMCP Abbreviations -- exact match
@@ -687,7 +705,7 @@ def render_sidebar():
         html("""
         <div class="sidebar-logo">
             <div class="sidebar-logo-mark">SMCP</div>
-            <div class="sidebar-logo-sub">Compliance System</div>
+            <div class="sidebar-logo-sub">Compliance Dashboard</div>
         </div>
         """)
 
@@ -1548,7 +1566,7 @@ def page_home():
     <div style="background:rgba(38,167,223,0.07);border:1px solid rgba(38,167,223,0.20);
     border-radius:10px;padding:18px 24px;margin-bottom:24px;line-height:1.7;">
       <div style="font-size:0.95rem;font-weight:700;color:#26a7df;margin-bottom:6px;">
-        Welcome to the SMCP Compliance System
+        Welcome to the SMCP Compliance Dashboard
       </div>
       <div style="font-size:0.82rem;color:#c8d6e5;">
         Upload maritime VHF transcripts and analyse them against
@@ -2003,8 +2021,8 @@ def page_upload_session():
 
     uploaded = st.file_uploader(
         label="Upload transcript or audio",
-        type=["csv", "xlsx", "docx", "wav", "mp3"],
-        help="CSV / Excel / Word: analysed immediately. WAV / MP3: accepted, but audio transcription is Coming Soon.",
+        type=["csv", "xlsx", "docx", "txt", "wav", "mp3"],
+        help="CSV / Excel / Word / Text: analysed immediately. WAV / MP3: accepted, but audio transcription is Coming Soon.",
         label_visibility="collapsed",
     )
 
@@ -2013,6 +2031,7 @@ def page_upload_session():
         _format_pill("CSV",       "#2ecc71", "speaker, timestamp, utterance columns") +
         _format_pill("XLSX",      "#26a7df", "Sheet 1: metadata  •  Sheets 2+: thematic exchanges") +
         _format_pill("DOCX",      "#9b59b6", "each paragraph = one utterance") +
+        _format_pill("TXT",       "#f39c12", "each line = one utterance  •  optional \"SPEAKER:\" label") +
         _format_pill("WAV / MP3 — Coming Soon", "#94a3b8", "audio transcription is not yet available") +
         '</div>'
     )
@@ -2070,7 +2089,7 @@ def page_upload_session():
              f'<b>{fname}</b> was received, but automatic transcription of WAV / MP3 files '
              '(speaker diarisation, SMCP intent tagging, and navigational priority scoring '
              'ahead of compliance analysis) is not wired up yet in this build.<br><br>'
-             '<span style="color:#7a8fa6;">&#9432; For now, use a CSV, XLSX, or DOCX transcript '
+             '<span style="color:#7a8fa6;">&#9432; For now, use a CSV, XLSX, DOCX, or TXT transcript '
              'of the same session instead.</span></div></div>')
         st.markdown('</div>', unsafe_allow_html=True)
         return
@@ -2122,6 +2141,25 @@ def page_upload_session():
                     if speaker:
                         row["speaker"] = speaker
                     sheets.setdefault(current_theme, []).append(row)
+            rows = [dict(r, _theme=t) for t, rs in sheets.items() for r in rs]
+
+        elif ext == "txt":
+            # Plain-text transcript: one line = one utterance. Same
+            # text-format speaker-label convention as the DOCX branch above
+            # ("VESSEL:" / "STATION VTS -" at the start of a line) via
+            # _split_speaker_label — no headings, so everything lands in a
+            # single "General" theme rather than being split into tabs.
+            content = uploaded.read().decode("utf-8", errors="replace")
+            sheets = {}
+            for line in content.splitlines():
+                line = line.strip()
+                if not line:
+                    continue
+                speaker, utterance = _split_speaker_label(line)
+                row = {"utterance": utterance}
+                if speaker:
+                    row["speaker"] = speaker
+                sheets.setdefault("General", []).append(row)
             rows = [dict(r, _theme=t) for t, rs in sheets.items() for r in rs]
 
     except Exception as e:

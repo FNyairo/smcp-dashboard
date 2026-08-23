@@ -1580,8 +1580,15 @@ def page_home():
         &mdash; from transcript ingestion through risk scoring, visualisation, analytics,
         training recommendations, and user management.
       </div>
+      <div style="font-size:0.78rem;color:#c8d6e5;margin-top:14px;line-height:1.8;">
+        <b style="color:#fff;">Getting started</b> &mdash; use the sidebar on the left to move
+        through the workflow:
+        <br>&#128228; <b>Upload Session</b> &mdash; add a VHF transcript (typed, sample, or file).
+        <br>&#128202; <b>Session Report</b> &mdash; review the scored compliance results and violations.
+        <br>&#127891; <b>Training &amp; Practice</b> &mdash; work through the personalised drills the report generates.
+      </div>
       <div style="margin-top:10px;font-size:0.72rem;color:#4a6480;">
-        IMLA / IMEC Research 2026 &nbsp;&middot;&nbsp; SpaceTime Technologies Oy
+        SpaceTime Technologies Oy
       </div>
     </div>
     """)

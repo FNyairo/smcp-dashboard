@@ -449,7 +449,7 @@ The thesis is **article-based**: an introductory synthesis chapter, two conferen
 | **Subject** | The hybrid graph compliance analysis layer | The dashboard, its risk layer, and its escalation behaviour |
 | **Core deliverable** | **Coverage** (all 36 execute, well-formed output), **latency benchmarks** (parallel vs. forced-serial, distribution not just mean), **structured-output conformance**, **determinism**, **routing correctness** | SUS scores, thematic analysis of expert review, and case-by-case agreement between expert and system escalation judgements |
 | **Built by** | Increment 1 (graph engine, hybrid map, persistence) | Increment 2 (router, remediation DAG, dashboard, validation instrument, EU hosting) |
-| **Target venue** | IMLA 2027 or equivalent maritime technology venue | IMEC / IMLA 2027 |
+| **Target venue** | Not yet decided — develop the paper first | Not yet decided — develop the paper first |
 | **Blocking dependency** | The graph refactor (§5 item 0). **The full corpus is no longer blocking** — see below | The expert validation interface must exist *before* expert sessions are scheduled |
 | **Explicitly NOT claimed** | Precision, recall, or F1 against human-annotated ground truth | Statistical generalisation from a small purposive panel |
 

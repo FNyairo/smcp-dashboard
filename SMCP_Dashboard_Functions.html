@@ -601,10 +601,10 @@ const STK_KEYS = Object.keys(STK_LABELS);
 const FUNCTIONS = [
   // ── CAT 1: Ingestion ──
   { id:'F1.1', cat:1, title:'Audio File Upload & API Ingestion',
-    desc:'Accept VHF recording files (WAV/MP3) directly or receive enhanced transcripts via chatter.ai API endpoint. Supports batch and real-time session ingestion.',
+    desc:'Accept audio recordings (WAV/MP3, mic capture) transcribed by self-hosted Whisper ASR, speaker-labelled transcripts (CSV / Excel / Word / plain text), and direct typed entry. Supports batch and single-session ingestion.',
     tags:['obj'], stk:['vts','instructor','provider','partners'] },
   { id:'F1.2', cat:1, title:'Enhanced Transcript Import',
-    desc:'Parse diarised transcripts from chatter.ai: speaker labels, utterance timestamps, SMCP intent tags, and navigational priority scores preserved for variable-level analysis.',
+    desc:'Parse speaker-labelled transcripts from any input path: speaker labels, utterance timestamps, ASR confidence where present, and any SMCP intent tags or navigational priority scores are preserved for variable-level analysis.',
     tags:['rq1'], stk:['partners','instructor','provider'] },
   { id:'F1.3', cat:1, title:'Session Metadata Tagging',
     desc:'Attach operator ID, scenario type (traffic, port, SAR, pilotage), VTS centre, date, language, and training phase to each session for filtering and longitudinal analysis.',

@@ -43,14 +43,28 @@
 
 ### Input router (one pipeline, three doors)
 1. Typed entry (essentially done in MVP).
-2. Mic via `streamlit-mic-recorder`.
-3. Real audio upload → chatter.ai ASR, including **speaker recognition**
-   (Module 4 in the client/pipeline architecture diagram — identifying
-   *who* is talking from the audio itself, e.g. vessel vs. VTS). This is
-   distinct from the lightweight text-label parsing added ahead of this
-   step (see Backlog, below) — that only reads a "VESSEL:" label a human
-   already typed; this is real diarization on the voice signal, and only
-   becomes possible once real audio input exists.
+2. Transcript file upload — CSV / Excel / Word / plain text containing
+   speaker-labelled utterances, parsed by `smcp_analysis/text_parsing.py`.
+3. Audio upload / mic capture → **self-hosted Whisper ASR** → diarisation →
+   the same speaker-labelled transcript contract as door 2.
+
+**ASR engine: Whisper** (decision 2026-08-23). Open weights under an MIT
+licence — no per-minute API cost as the corpus grows, and a reviewer can
+re-run the pipeline after submission. Robust on the noise, accent variation
+and code-switching that characterise VHF, so it is a strong base for maritime
+domain adaptation. Self-hostable, so seafarer audio stays on EU infrastructure
+and the GDPR position is architectural rather than aspirational.
+
+Door 3 also unlocks **speaker recognition** in the true sense — identifying
+*who* is talking from the voice signal itself (diarisation). That is distinct
+from the lightweight text-label parsing doors 1 and 2 use, which only reads a
+"VESSEL:" label a human already typed. See Backlog row B2.
+
+> **Whisper sits outside the compliance graph.** All three doors converge on
+> one session object, and the 36-node graph is evaluated on *fixed transcripts*
+> so that Article I's coverage, latency and determinism figures are not
+> confounded by ASR word-error rate. ASR accuracy is measured separately, as a
+> property of the ASR layer.
 All three converge on the identical session object.
 
 ### Real outputs
@@ -96,7 +110,7 @@ practice/testing soonest.
 |---|------|--------|-------|
 | B1 | Text-label speaker parsing on transcript ingest | **Done (2026-07-10); moved to shared module (2026-07-11)** | `split_speaker_label()` now lives in `smcp_analysis/text_parsing.py` (was a private `dashboard/app.py` function) so `mvp/app.py` can use the exact same parser instead of duplicating the regex — see B1a below. Reads an explicit "VESSEL:" / "STATION VTS -" label already written at the start of a line and splits it into `speaker` + `utterance`. Applied to DOCX upload (which previously discarded speaker entirely) and as a safety-net fallback for any CSV/XLSX row with an empty speaker cell. This is plain text parsing, not AI — it does not infer who is speaking from wording or tone, only from a label that's already there. |
 | B1a | Borrow speaker parser + CSV upload + Violation Detail Table + Session Timeline chart into the MVP | **Done (2026-07-11)** | HANDOVER.md §5 item 3. All four were flagged as safe, low-risk additions that don't break the MVP's frozen 3–5 rule scope. `mvp/app.py` now has a third "Upload CSV" tab (same speaker/timestamp/utterance column convention as the dashboard's Upload Session page), a Violation Detail Table, and a Session Timeline chart (`plotly`, the MVP's first chart-based visual — everything else on that page is HTML/CSS). Added `pandas`/`plotly` to the MVP's own "how to run" pip line accordingly. |
-| B2 | Real speaker recognition from audio (Module 4) | Planned — part of Increment 2, Input router step 3 | Identifying who is talking directly from the voice signal (diarization), once real audio upload / ASR (chatter.ai) is wired in. Cannot be built against text-only input; tracked as part of the existing audio work, not a new increment. |
+| B2 | Real speaker recognition from audio (Module 4) | Planned — Increment 2, Input router door 3 | Identifying who is talking directly from the voice signal (diarisation), once Whisper-based audio ingestion is wired in. Cannot be built against text-only input; tracked as part of the audio work, not a separate increment. |
 | B3 | Emotion detection (Module 5) | Deferred — future research | See "Explicitly deferred" above. Separate project scope from this thesis. |
 | B4 | Held-out eval harness (Increment 1, engine item 5) | **Built and smoke-tested (2026-07-11)** | `dashboard/eval_harness_holdout.py` — reproducible seeded 80/20 train/holdout split, scores each slice, writes `eval_results_holdout.csv`. Ran successfully against the 397-turn `maritime_vhf_corpus.xlsx` present in this project folder (saved as `eval_results_holdout_SMOKETEST_397turns.csv` so it isn't mistaken for the real numbers). **Still needed:** run it against the full 2,238-turn `maritime_vhf_corpus_full.xlsx` (not currently in this project folder — likely only on Franklin's machine) to get the actual Article I holdout table. See the script's own docstring for two caveats: (1) which corpus file it actually used is always printed at the top of its output, and (2) this still isn't a true ML-sense blind test since the rules were tuned by inspecting this same corpus. |
 | B5 | Removed "Top Compliance Gaps" widget (HANDOVER.md §5 item 4) | **Done (2026-07-11)** | Dropped from the main dashboard's This Session tab — duplicated the Violation Detail Table (row-level) and Compliance Heatmap (aggregate-level) without adding new information. Heatmap now runs full width in that slot. |

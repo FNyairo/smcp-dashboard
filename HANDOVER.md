@@ -283,6 +283,91 @@ Short session, presentation-only, no code touched. Closes out the two-tier speak
 
 ---
 
+## 3f. 2026-08-23 session, second pass — TXT upload, naming fix, and chatter.ai removal
+
+Three separate pieces of work. The first two are small and shipped; the third is a scope decision with document-wide consequences and is **only partly applied** — see the blocker at the end.
+
+### Code (shipped, committed, deployed)
+
+- **Plain-text transcript upload added** to `dashboard/app.py`'s Upload Session page. `.txt` accepted by the uploader, new orange TXT pill in the format legend, and a new parse branch: one line = one utterance, speaker labels read via the shared `split_speaker_label()` parser, everything landing in a single "General" theme (plain text has no headings to split on). Same row shape as the CSV/DOCX paths, so it flows into `analyse_utterances()` unchanged.
+- **Naming inconsistency fixed.** The sidebar said "Compliance System" while the main pane said "Compliance Dashboard". Both now read **Dashboard** (Franklin's preference), including the Home page welcome banner.
+- **`python-docx` was missing from `dashboard/requirements.txt`** — this was a live bug, not a cosmetic one. DOCX uploads on Streamlit Cloud failed with `No module named 'docx'`, which the page caught as a parse error and returned early, so **Step 2 and the Analyse Session button never rendered**. It presented as "the Analyse button is missing." Dependency added.
+- **Five commits landed** (`b13cfe8`, `6869ee8`, `1b129ab`, `567c9eb`, `95c77c4`) clearing ~6 weeks of uncommitted work — the 2026-07-27 rule fixes, the 2026-08-18 graph docs, and the presentation build scripts, none of which had been committed. A **stale `.git/index.lock` from 2026-07-27** was blocking all commits and had to be removed first (see §6).
+- **Deliberately left untracked:** `SMCP_Corpus_Exchanges.md`, `dashboard/extract_corpus_transcripts.py`, `exchanges/`, `maritime_vhf_corpus 1.xlsx`. That workbook is **not** the 2,238-turn annotated corpus — it has sheets `GENERAL` / `Entering VTS area` / `Traffic info` at 83–126 columns and no gold `Expected` columns. It appears to be corpus-extraction work from a session not logged here. **Identify it before committing it.**
+
+### Scope decision: audio and ASR are out of thesis scope
+
+**Franklin's call, 2026-08-23.** All references to the named ASR service (`chatter.ai`) are removed from the project documents, and the input layer is now defined as *pre-existing speaker-labelled transcripts (CSV / Excel / Word / plain text) plus direct typed entry*. Audio is deferred to future work as a **generic transcription layer** — an interface, not a dependency.
+
+The methodological argument for it, worth keeping: decoupling detection from ASR means speech-recognition word-error rate stops being an uncontrolled variable sitting underneath every downstream measurement. It also removes a proprietary external dependency from the critical path. This composes cleanly with the 2026-08-18 validation rescoping (§7) — Article I already claims coverage, latency and determinism rather than accuracy, and it is easier to defend both claims when the input is a fixed artefact rather than a model output.
+
+**Applied and verified clean (zero residual references):**
+
+| File | Change |
+|---|---|
+| `ExtendedAbstract_..._IMLA31_IMEC36_....docx` | Background para rewritten; **RQ1 rewritten** — it still carried the pre-rescoping *"How accurately does the layer detect and classify…"* framing, now feasibility-framed; outputs para and keyword list cleaned |
+| `FNyairo_2026_SMCP_Dashboard_IMLA31.docx` | Methods: ASR-pipeline input → speaker-labelled transcripts |
+| `DigiMar_..._MVP_ConceptNote_....docx` | 3 paragraphs + 2 table cells genericised |
+| `SMCP_Dashboard_Usability_and_Functionality.docx` | 1 bullet + 2 table cells; transcript list updated to CSV/Excel/Word/Text |
+| `SMCP_Dashboard_ActionPlan_and_FunctionMap.md` | Input model line, §0 gap bullet, Function Map rows 1–2, **Phase 3 fully rewritten** (three input modes → two, with the delimitation argued and audio moved to a blockquoted future extension), Phase 5 and Part C hosting bullets |
+| `SMCP_Dashboard_TwoIncrement_Plan.md` | Input router section rewritten (three doors → two); backlog row **B2 re-classified** from "planned Increment 2" to "deferred, out of thesis scope" |
+| `README_GRAPH.md` | Mermaid flowchart: audio + transcription layer redrawn as dashed future-work nodes with a new `classDef future`; **Node 1** reads transcripts not mic/audio; **Node 2 renamed Signal Quality Gate → Transcript Quality Gate** and rescoped from ASR confidence to transcript well-formedness; `diarized_utterances` → `labelled_utterances` throughout the state schema |
+| `SMCP_Dashboard_Functions.html` ×3, `SMCP_Learning_Module.html` ×3 | F1.1/F1.2 descriptions rewritten; page title, header sub-line and footer de-branded |
+| `presentation/build/build_deck.py`, `speaker_notes.py` | 9 replacements across slide 3, slide 9 and the "not yet" panel. **The deck itself is NOT rebuilt** — the `.pptx` was open in PowerPoint. Re-run the three build commands in §3d once it is closed. |
+
+**NOT applied — four documents were open in Word and could not be written:**
+
+`ThesisProposal_..._v6_GraphArchitecture.docx` (7 refs), `ThesisProposal_..._v5.docx` (11), `ConceptPaper_ArticleI_....docx` (1), `SMCP_Dashboard_Progress_Report.docx` (1).
+
+A ready-to-run, **idempotent** script is parked at **`research/apply_chatterai_removal_locked_docx.py`**. Close Word, then run `python research/apply_chatterai_removal_locked_docx.py` from the project root. It refuses to run while any lock file is present, so it cannot half-apply. Its docstring lists exactly what it changes.
+
+**What it does to v6 is structural, not cosmetic** — worth reading before running:
+- **§1.3 "Existing infrastructure: the DigiMar chatter.ai pipeline" is deleted entirely** (heading + both body paragraphs) and §1.4 renumbered to §1.3.
+- **Objective O1** rewritten to ingest speaker-labelled transcripts.
+- **§4.2** (ASR in maritime environments) is **retained but inverted**: the ASR-difficulty literature now *justifies the transcript delimitation* rather than introducing chatter.ai as the input layer. This is deliberate — deleting §4.2 would remove the strongest available argument for why decoupling from ASR is methodologically sound.
+- **§5.1** rewritten around transcripts, and **carries the data-provenance justification that §1.3 used to hold** (Novia UAS + Estonian Maritime Academy material under the DigiMar data-access agreement). This matters: full removal of §1.3 otherwise leaves a hole where the corpus-access rationale was.
+
+### Scope reversal, later the same day: Whisper is the ASR engine and audio is back in scope
+
+**Franklin's call, 2026-08-23, superseding the transcript-only delimitation recorded immediately above.** Read both together — the earlier decision was in force for a few hours only, and any document still carrying "audio is out of scope" language is stale.
+
+**The engine is OpenAI Whisper, self-hosted.** This is less of a change than it looks: chatter.ai was itself a pipeline *built on Whisper* — Whisper was always the transcription stage, wrapped in diarisation and SMCP matching. Naming Whisper directly strips the proprietary wrapper and names the open-source component underneath. Several documents already mentioned Whisper for exactly this reason.
+
+**The justification, in the order that carries weight:**
+
+1. **Open weights, MIT licence.** No per-minute API cost scaling with corpus size, no rate limit in the batch path, and — the point that actually matters for a thesis — no dependency on a commercial service that could be withdrawn, so a reviewer can re-run the pipeline after submission.
+2. **Robustness under the conditions VHF presents.** Trained on a large heterogeneous multilingual corpus, so it degrades gracefully rather than failing sharply on low SNR, accent variation, code-switching, and dense proper-noun vocabulary. It is *not* accurate enough on this domain untouched — the honest claim is that it is a strong base for domain adaptation, not that it solves maritime ASR.
+3. **Self-hostable, therefore GDPR-defensible.** Inference runs on your own EU infrastructure; VHF audio — personal data, arguably voice biometrics — never leaves the EU. This converts §7's data-governance position from intent into an architectural fact, and would be forfeited by routing the same audio through a third-country API.
+
+**⚠ The architectural decision that protects Article I.** Bringing audio back in reintroduces ASR word-error rate underneath everything downstream, which is exactly what the earlier delimitation was avoiding. The resolution written into every document this session: **Whisper sits upstream of and outside the compliance graph** — it is node 0, not node 1. The 36-node graph is evaluated against *fixed transcripts*, so Article I's coverage, latency and determinism figures are not confounded by transcription error; ASR accuracy is measured separately, as a property of the ASR layer. Two components, assessed on their own terms. **The test of the boundary: the graph must not be able to tell whether an utterance was typed, uploaded, or transcribed.** If that ever stops being true, the separation has leaked and the Article I claim weakens.
+
+**Applied and verified:**
+
+| File | Change |
+|---|---|
+| `presentation/` deck | **Rebuilt end-to-end** — `build_deck.py` → `add_animation.py` → `make_notes_docx.py`. 16 slides, all transitions and builds reapplied. Slide 3 now credits open-source Whisper; slide 9 shows the audio path as specified-not-wired; the "not yet" panel is honest about it. Speaker notes gain a **"Why Whisper?" answer as question 0** on slide 16, plus the component-separation caveat under question 1. Deck text verified: 0 chatter.ai, 6 Whisper, 0 "out of scope". |
+| `README_GRAPH.md` | Mermaid: audio + Whisper redrawn as live nodes (new `classDef asr`, replacing the short-lived `future` class). **New Node 0** (Whisper ASR + diarisation) added ahead of the Input Router; Node 1 takes three input modes; Node 2 quality gate again reads ASR confidence *and* transcript well-formedness. **New §2.1 "Why Whisper for the ASR layer"** with the three-reason argument, and **§2.1.1** on why the ASR layer sits outside the graph. |
+| `SMCP_Dashboard_ActionPlan_and_FunctionMap.md` | Input model line, §0 gap bullet, Function Map row 1 (⛔ → 🟡, retitled "Audio File Upload & Whisper Transcription"), **Phase 3 rewritten again** — three doors, Whisper rationale, ~7–10 d, with a warning to run Whisper as a separate local service rather than blocking the Streamlit thread. Phase 5 gains: size the VPS for Whisper, not for Streamlit. |
+| `SMCP_Dashboard_TwoIncrement_Plan.md` | Input router back to three doors with the Whisper rationale and the outside-the-graph blockquote; **B2 restored** to "planned — Increment 2, door 3". |
+| `ExtendedAbstract`, `IMLA31`, `DigiMar note`, `Usability doc` | Whisper named with a short rationale; Extended Abstract keywords gain Whisper/ASR; `Radford et al. (2023)` cited. |
+| `SMCP_Dashboard_Functions.html` ×3 | F1.1/F1.2 rewritten for the three-path model; all three copies byte-identical. |
+
+**Still blocked — Word was open all session.** v6 (7 chatter.ai refs), v5 (11), ConceptPaper I (1), Progress Report (1). Ready-to-run, idempotent, lock-guarded script parked at **`research/apply_whisper_asr_locked_docx.py`**. Close Word, then run it from the project root. It supersedes the earlier `apply_chatterai_removal_locked_docx.py`, which has been **deleted** so only one path exists.
+
+Its v6 changes are substantive, not cosmetic: **§1.3 is retitled and both body paragraphs rewritten** around Whisper (retained, not deleted — it carries the provenance and prior-work framing); **§4.2 gains the full technology-selection argument**, which is where an examiner will look for it; **§5.1** moves to self-hosted Whisper and carries the component-separation caveat; **O1** takes all three input paths. **Add `Radford et al. (2023)` to the v6 reference list** — the script flags this but cannot do it safely.
+
+### Graph-architecture audit (requested this session)
+
+Re-checked the 2026-08-18 work against the full graph specification rather than trusting §3b/§3c. **It holds up.** All nine nodes present; Hybrid Map in `variable_methods.yaml`; Conditional Risk Router as a circuit breaker with `branch_trace`; prerequisite-DAG remediation; Checkpointer tied to GDPR Art. 5 and IACS UR E26; five master metrics (FA, IA, UQ, LC, CA); latency projection with the honest 3× caveat; NATO STO-TR-IST-141 / Camossi cited in v6 §4.4. Every state-schema key called for in the specification exists, plus several more.
+
+Three genuine discrepancies found:
+
+1. **Node 2 is not what the specification calls for.** The spec lists node 2 as *Text Normalization & Speaker Parsing*; the built design has *Signal Quality Gate*, with speaker parsing folded into the Input Router. Defensible, but the two documents should not disagree — decide which is canonical.
+2. **Node 2 was scoped around ASR confidence**, which no longer exists now audio is out. Rescoped to transcript well-formedness this session.
+3. **`research/SMCP_Learning_Module.html` is 32 lines *newer* than the root and `OUTPUTS/` copies** — it has a `goToVar()` deep-link handler for the dashboard's Training Recommendations that the other two lack. §3b assumed all three copies were identical; they are not, and the root copy (the one the dashboard embeds) is the stale one. **Not fixed** — syncing them blindly could change dashboard behaviour. Needs a deliberate look.
+
+---
+
 ## 4. Practice/testing material generated this session
 
 - Several short (5–6 line) practice VHF transcripts for manual testing.
@@ -337,6 +422,8 @@ In rough priority order:
   - **Do not run `git add`/`git commit` in-sandbox on a file you edited in-place this session** — you risk silently committing the stale pre-edit content over Franklin's real history. This session's edits to `mvp/app.py` and `dashboard/app.py` were deliberately left uncommitted for exactly this reason (see git status note in §3) — Franklin needs to review/commit those two files himself once he confirms locally that they're correct, same as the existing `git push` workaround.
   - Verify syntax by reading the whole file back through the Read tool instead (it's authoritative and live). If you actually need to *execute* edited code, a brand-new file written via the Write tool (not Edit, not pre-existing) IS reliably visible to bash immediately — so reconstruct a temp copy that way (this worked for testing `dashboard/eval_harness_holdout.py`, itself a new file, without issue).
   - The previously-documented null-byte-padding workaround (`data.rstrip(b'\x00')`) did not resolve this — this is a different, more severe manifestation of the same underlying mount-caching issue.
+- **A stale `.git/index.lock` will block every `git add` / `git commit` indefinitely, including from Franklin's own PowerShell** (confirmed 2026-08-23). A zero-byte `.git/index.lock` dated **Jul 27 20:02** — debris from that session's in-sandbox commits — sat unnoticed for four weeks and made every commit fail with *"Another git process seems to be running in this repository, or the lock file may be stale."* No git process was running. Fix is the bullet below: `mcp__cowork__allow_cowork_file_delete` on the lock path, then `rm -f`. **Check for this first** whenever a commit fails, before assuming anything more interesting is wrong.
+- **Office lock files (`~$*.docx` / `.pptx` / `.xlsx`) silently block all writes to those documents.** Bit the 2026-08-22 session (§3e, stale speaker-notes `.docx`) and again on 2026-08-23, where four research documents including the live v6 proposal could not be edited. `find . -name '~$*'` lists them. Anything scripted against `.docx` should **check for the lock file and refuse to run** rather than half-applying a multi-document change — see `research/apply_chatterai_removal_locked_docx.py` for that guard pattern.
 - **Git lock files (`.git/index.lock` etc.) can't be `rm`'d directly** in this sandbox — the Cowork folder-protection layer blocks it. Fix: call `mcp__cowork__allow_cowork_file_delete` on the exact lock-file path first, then `rm -f` works.
 - **`git push` always fails in-sandbox** (`could not read Username for 'https://github.com'`) — no stored credentials. This is expected, not a bug. Normally: commit in-sandbox, then have Franklin run `git push` on his own machine with his PAT. **Caveat as of 2026-07-11:** only safe to commit in-sandbox for files that weren't edited in-place earlier in the same session (new files are fine, per the bullet above) — if in doubt, skip the in-sandbox commit and let Franklin do both the commit and the push locally.
 - Never request credentials/tokens from Franklin directly; never store raw operator identity anywhere — always pseudonymize before persistence.

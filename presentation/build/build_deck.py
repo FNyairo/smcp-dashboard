@@ -176,7 +176,7 @@ key(s,"Decades of evidence that the drift happens — and still no systematic wa
 
 # ═════════════ 3 WHERE DIGIMAR STOPS ═════════════
 s=newslide("DigiMar solved transcription. Compliance is the next layer.",
-           "chatter.ai turns VHF radio into structured, speaker-attributed text — then stops at intent")
+           "Whisper-based transcription turns VHF radio into structured, speaker-attributed text — then stops at intent")
 for i,(t,b) in enumerate([("Audio segmentation","signal processing"),("Whisper transcription","domain-adapted"),
                           ("Speaker diarisation","embedding clustering"),("SMCP intent match","broad category")]):
     x=0.68+i*2.38
@@ -194,8 +194,8 @@ tb(s,0.68,3.92,11.9,0.34,"What the pipeline does not produce is the question an 
 card(s,0.68,4.44,11.87,1.28)
 tb(s,1.15,4.72,10.95,0.8,"“Did this transmission comply with the SMCP — in what specific respect did it fail — and with what operational consequence?”",
    size=15,color=RED,italic=True,line=1.3)
-key(s,"We build on chatter.ai. The gap this thesis occupies is what comes after transcription.",
-      "Jatta (2024) · Nakilcioglu, Reimann & John (2023) · Novia UAS ARPA / DigiMar")
+key(s,"We build on open-source Whisper ASR. The gap this thesis occupies is what comes after transcription.",
+      "Whisper: MIT-licensed, self-hostable, robust to noise and accent — no vendor lock-in, and EU-local inference · Jatta (2024) · Radford et al. (2023)")
 
 # ═════════════ 4 TAXONOMY ═════════════
 s=newslide("36 risk aspects across 7 themes — the WP4.4 matrix",
@@ -270,8 +270,8 @@ key(s,"Answer the data-protection question before the room has to ask it.",
 
 # ═════════════ 9 DEMO 2 ═════════════
 s=newslide("Three input paths, one analysis layer")
-img_pair(s,"03_home.png","Typed, CSV and audio converge on the same session object — so every downstream view is input-agnostic.",
-         "04_analyze.png","Typed and CSV run today against the real engine. Audio routes to chatter.ai — the next integration, not a mock.")
+img_pair(s,"03_home.png","Typed and file upload converge on the same session object — so every downstream view is input-agnostic.",
+         "04_analyze.png","Typed, CSV, Word and text run today against the real engine. The audio path adds Whisper transcription ahead of the same graph.")
 key(s,"This is the real detection engine, not a mock — and it is scope-frozen on purpose.",
       "Analysis runs through smcp_analysis.checker, filtered to the 5 variables in the MVP's frozen scope.")
 
@@ -325,7 +325,7 @@ tb(s,7.02,2.44,5.2,0.28,"NOT YET — AND SAID PLAINLY",size=9.5,color=ORG,bold=T
 for i,t in enumerate(["5 of 36 variables in the MVP's frozen scope; 11 rules implemented in the engine",
                       "Detection is still sequential — the graph refactor is specified, not built",
                       "Per-turn analysis over-flags identification; exchange-level work fixes ~6 variables at once",
-                      "Audio path routes to chatter.ai but is not yet wired",
+                      "Audio path specified with Whisper but not yet wired — transcripts run today",
                       "No expert validation study yet — that is Article II"]):
     y=2.86+i*0.60
     dot(s,7.02,y+0.055,0.13,HIGH)

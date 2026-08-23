@@ -2,7 +2,7 @@
 
 **Prepared for:** Franklin Nyairo
 **Target scope:** Full thesis build — 36 variables (risk aspects) across 7 themes, per the canonical WP4.4 Maritime Communication Risk Matrix (`WP4.4 Activity guidelines FINAL.docx.md`, Annex 7.1), rules + SentenceTransformers, IALA V-103 risk stratification, expert (SUS) validation
-**Input model:** Raw audio (chatter.ai ASR) **and** typed/spoken direct entry
+**Input model:** Three converging paths — typed direct entry, speaker-labelled transcript upload (CSV / Excel / Word / plain text), and audio (WAV / MP3 / mic) transcribed by **self-hosted Whisper ASR**. See Phase 3 for the engine rationale.
 **Hosting direction:** Self-managed VPS (EU), with existing cPanel shared hosting used only as domain/front-door or for the static Learning Module
 **Date:** July 2026
 
@@ -15,7 +15,7 @@ The live app is a single Streamlit file (`dashboard/app.py`, ~2,370 lines) on St
 - **Detection is 11 rule-based regex checks**, not 36 variables and not the rules-plus-semantic hybrid the proposal promises. This is the central gap.
 - **Those 11 checks run as a linear sequence inside one module**, which is now a second, structural gap: the thesis proposal commits to a graph-node architecture (parallel evaluation, conditional risk routing, per-node accuracy measurement), and the current shape cannot evidence any of those claims. See Phase 2, sub-task 2a.
 - **Most pages render mock/sample data** (`data/sample_session.py`) with a fallback pattern; real uploads populate only part of it.
-- **No ASR, no SentenceTransformers, no LLM.** The audio upload is a placeholder that says "chatter.ai integration is configured" but is not wired to anything.
+- **No ASR, no SentenceTransformers, no LLM.** The semantic half of the hybrid detection map is not built yet, and the audio upload widget is still a placeholder that accepts a file and reports that transcription is not wired. Whisper is the chosen engine and the path is specified (Phase 3), but not yet implemented.
 - **Login and GDPR are disabled** (`authenticated=True`, `gdpr_accepted=True` hardcoded).
 - **All data is ephemeral** — SQLite `visitors.db` and session JSON are wiped on every redeploy.
 
@@ -30,8 +30,8 @@ Status key: **✅ Done** (works on real data) · **🟡 Partial** (UI exists but
 ### Ingestion (5)
 | # | Function | Status | Notes |
 |---|----------|--------|-------|
-| 1 | Audio File Upload & API Ingestion | 🟡 | Upload widget exists; routes to a chatter.ai placeholder — not connected. Mic recorder library already in `requirements.txt` but unused. |
-| 2 | Enhanced Transcript Import (CSV/Excel/Word) | ✅ | Works — `test_transcript.csv` and the sample Excel files are analysed on upload. |
+| 1 | Audio File Upload & Whisper Transcription | 🟡 | Upload widget accepts WAV/MP3 and returns a "not wired yet" notice. **Engine chosen: self-hosted Whisper** (Phase 3). Mic recorder library already in `requirements.txt` but unused. |
+| 2 | Enhanced Transcript Import (CSV/Excel/Word/Text) | ✅ | Works — `test_transcript.csv`, the sample Excel files, DOCX, and plain-text transcripts are analysed on upload. This is the thesis input path. |
 | 3 | Session Metadata Tagging | ✅ | Operator ID, date, scenario captured via the upload form. |
 | 4 | Data Quality Validation | 🟡 | Minimal; no schema/quality checks on incoming transcripts. |
 | 5 | GDPR Anonymisation Layer | ⛔ | Disabled. No PII redaction or anonymisation on ingest. |
@@ -211,13 +211,30 @@ The rules of the contract are:
 >
 > Also unchanged: the 26-filter LLM pipeline from the v2 proposal stays off the critical path, now formally designated a future extension to be added as a Semantic Arbiter node (v2 proposal §5.2, "Scope boundary").
 
-### Phase 3 — Real input layer: audio + typed + spoken · ~5–8 days
-You asked for all three modes. Design one **Input Router** with three entry points that converge on the same analysis layer:
+### Phase 3 — Real input layer: typed + transcript + audio via Whisper · ~7–10 days
+
+**ASR engine: OpenAI Whisper, self-hosted** (decision 2026-08-23, superseding the transcript-only
+delimitation briefly recorded earlier the same day). Three reasons: **open weights under an MIT licence**,
+so there is no per-minute API cost as the corpus grows, no rate limit in the batch path, and no
+reproducibility problem for a reviewer who must re-run the pipeline after submission; **robustness on the
+conditions VHF actually presents** — trained on ~680k hours of diverse multilingual audio, it degrades
+gracefully on noise, accent and code-switching rather than failing sharply, which makes it a strong base for
+maritime domain adaptation (Jatta, 2024; Nakilcioglu et al., 2023); and **self-hostability**, so seafarer
+audio never leaves EU infrastructure — which is what makes the GDPR position architectural rather than
+aspirational, and is consistent with the EU VPS in Phase 5.
+
+Design one **Input Router** node with three entry points converging on the same analysis layer:
 
 8. **Typed entry** (~1 d) — a text box where a user types a VHF exchange and gets instant per-utterance compliance feedback. Easiest, and doubles as your demo/testing tool.
-9. **Spoken entry (mic)** (~2 d) — `streamlit-mic-recorder` is already in `requirements.txt`. Capture mic audio → chatter.ai ASR → transcript → analysis. Great for live practice.
-10. **Audio file upload** (~2–3 d) — real chatter.ai integration: upload WAV/MP3 → send to the ASR service → receive enhanced/diarised transcript → analysis. This needs the chatter.ai service reachable from your host (another reason the VPS matters).
+9. **Transcript file upload** (~2 d) — upload CSV / Excel / Word / plain-text files that already contain speaker-labelled utterances (`VESSEL:` / `VTS -` convention, parsed by `smcp_analysis/text_parsing.py`). Parse, normalise, and analyse. Already partially built; this task hardens schema validation and error reporting.
+10. **Audio ingestion via Whisper** (~3–5 d) — WAV/MP3 upload and mic capture (`streamlit-mic-recorder`, already in `requirements.txt`) → local Whisper inference → speaker diarisation → the same speaker-labelled transcript contract the other two paths produce. Run Whisper as a **separate local service**, not in the Streamlit process: transcription is slow and CPU/GPU-bound, and blocking the UI thread on it will make the whole app feel broken.
 11. **Unify outputs** (~1 d) so all three modes produce the identical session object and feed every downstream page.
+
+> **Keep the ASR layer outside the compliance graph.** Whisper is pre-processing, not a graph node. The
+> 36-node graph is evaluated on *fixed transcripts*, so the coverage, latency and determinism figures that
+> Article I reports are not confounded by ASR word-error rate. Audio is built and demonstrated; ASR accuracy
+> is measured as a property of the ASR layer, separately. The test of the boundary: the graph must not be
+> able to tell whether an utterance was typed, uploaded, or transcribed.
 
 ### Phase 4 — Risk, recommendation, export · ~7–11 days
 
@@ -245,7 +262,7 @@ Ordering note: this must land before items 12–14, since the IALA mapping, the 
 15. **Expert Validation Interface + SUS capture** (~2–3 d) — in-app screens for experts to (a) score dialogues manually to build ground truth and (b) complete the SUS questionnaire. This *is* Article II's data-collection instrument, so build it before validation sessions.
 
 ### Phase 5 — Hosting migration (do once Phase 1–2 are stable) · ~2–4 days
-See Part C for the full reasoning. In short: stand up an **EU VPS**, run Streamlit behind Nginx + HTTPS, point a subdomain at it, connect it to the Postgres DB and the chatter.ai service.
+See Part C for the full reasoning. In short: stand up an **EU VPS**, run Streamlit behind Nginx + HTTPS, point a subdomain at it, connect it to the Postgres DB, and run **Whisper inference locally on the same host** so audio never leaves EU infrastructure. Size the VPS for Whisper, not for Streamlit — transcription is the resource-hungry component, and a box adequate for the dashboard alone will not be adequate once ASR lands.
 
 ### Deferred (post-thesis / v2 vision — explicitly out of critical path)
 LLM 26-filter pipeline (LLaMA + LoRA), XR/"Brainy" gamification, Zero-Trust micro-segmentation, Federated Learning, fleet-wide monitoring, adaptive difficulty. Valuable for the expanded proposal and future funding; none are needed to complete the thesis and all add large risk.
@@ -263,7 +280,6 @@ LLM 26-filter pipeline (LLaMA + LoRA), XR/"Brainy" gamification, Zero-Trust micr
 **Recommended target (your chosen option 2):**
 - A small **EU VPS** (e.g. Hetzner CX22 or DigitalOcean, ~€4–6/mo) running Streamlit behind **Nginx + Let's Encrypt HTTPS**.
 - **Postgres** (Supabase/Neon free tier, EU region) for persistence.
-- chatter.ai ASR reachable from the same host/network.
 - Keeps all seafarer data **in-EU and under your control**, which is exactly what the GDPR / IACS UR E26–E27 framing in your proposal calls for — far more defensible in the thesis than a US-based free tier.
 
 **Interim (until the VPS is set up):** stay on Streamlit Community Cloud but move the database to Supabase now, so you stop losing data. Zero-ops while you build Phases 1–3.

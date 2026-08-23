@@ -22,9 +22,10 @@ Nine node types. Nodes 3a–3f are the 36-way parallel layer.
 
 | # | Node | Type | Reads | Writes | Notes |
 |---|------|------|-------|--------|-------|
-| 1 | **Input Router** | entry | raw upload (typed / mic / audio file) | `raw_text`, `diarized_speakers`, `session_metadata` | Converges three input modes into one state. Everything downstream is input-mode agnostic. |
-| 2 | **Signal Quality Gate** | conditional | `raw_text`, ASR confidence | `signal_quality` | Routes poor-quality input to a stripped-down path (lexical nodes only) and flags low confidence on the session. Prevents semantic nodes from scoring noise. |
-| 3 | **36 Variable Nodes** | parallel workers | `diarized_speakers` | one `per_variable_hits[var_id]` each | The core. Fan-out via `asyncio.gather`. Method per variable from config — see §3. |
+| 0 | **Whisper ASR + diarisation** | pre-processing | audio (WAV / MP3 / mic) | transcript + per-segment confidence | **Audio path only.** Open-weights Whisper, self-hosted, with speaker diarisation. Sits *upstream of and outside* the compliance graph — see §3.1 for why that separation matters to Article I. |
+| 1 | **Input Router** | entry | typed entry, uploaded transcript (CSV / Excel / Word / text), or Whisper output | `raw_text`, `labelled_utterances`, `session_metadata` | Converges all three input modes into one state, applying `split_speaker_label()` normalisation. Everything downstream is input-mode agnostic — the graph cannot tell whether an utterance was typed, uploaded, or transcribed. |
+| 2 | **Transcript Quality Gate** | conditional | `raw_text`, `labelled_utterances`, ASR confidence (when present) | `signal_quality` | Checks transcript well-formedness — speaker attribution present, utterances non-empty, encoding clean — and, on the audio path, per-segment ASR confidence. Routes degraded input to a stripped-down path (lexical nodes only) and flags it on the session, so semantic nodes never score noise. |
+| 3 | **36 Variable Nodes** | parallel workers | `labelled_utterances` | one `per_variable_hits[var_id]` each | The core. Fan-out via `asyncio.gather`. Method per variable from config — see §3. |
 | 4 | **Consensus & Categorization** | fan-in / reduce | all `per_variable_hits` | merged `per_variable_hits`, WP4.4 theme rollup | Deterministic append-and-sort reducer. Also normalises per-node error states. |
 | 5 | **IALA V-103 Risk Stratification** | transform | merged hits | `master_metrics` (FA, IA, UQ, LC, CA), `aggregated_risk_tier` | Computes the five master metrics and the tier. |
 | 6 | **Conditional Risk Router** | **conditional edge** | `per_variable_hits`, lethal-variable set | `is_critical_alert`, `branch_trace` | **Circuit breaker.** Any lethal variable fires → route to `Alert_Priority`, bypass aggregation and the normal render. |
@@ -32,6 +33,43 @@ Nine node types. Nodes 3a–3f are the 36-way parallel layer.
 | 7 | **Remediation Linker** | sub-graph (DAG) | `per_variable_hits`, prerequisite DAG | `recommendations[]` | Traverses prerequisite relations; overrides surface recommendation when a prerequisite is also failing. |
 | 8 | **Persistent Updater (Checkpointer)** | side-effect | full state | Supabase Postgres (EU) | Writes every state transition. This is the audit trail GDPR Art. 5 and IACS UR E26 claims rest on. |
 | 9 | **Dashboard Renderer** | terminal | final state | UI payload (heatmap, radar, timeline, recommendations) | Reached **only** on the standard branch. |
+
+---
+
+## 2.1 Why Whisper for the ASR layer
+
+Three engineering reasons, in the order that matters for this project.
+
+**Open weights, permissive licence.** Whisper is released under the MIT licence with published
+weights. There is no per-minute API cost that scales with the corpus, no rate limit sitting between
+the pipeline and a batch run, and no risk of a vendor deprecating the model mid-thesis. For a
+research artefact that must remain reproducible by a third party after submission, a closed API
+behind an account is a liability — a reviewer cannot re-run what they cannot access.
+
+**Robustness under exactly the conditions VHF presents.** Whisper is trained on a large, diverse
+multilingual corpus (~680k hours), and the practical consequence is that it degrades gracefully
+rather than failing sharply on accented speech, code-switching, and low-SNR audio. Maritime VHF is
+narrow-band, noisy, heavily accented, and full of proper nouns — the failure modes that break
+narrowly-trained models. Whisper is not accurate *enough* on this domain out of the box; the point
+is that it is a strong starting position for domain adaptation, which is where the remaining error
+is addressed (Jatta, 2024; Nakilcioglu et al., 2023).
+
+**Self-hostable, therefore GDPR-defensible.** Whisper runs locally. Seafarer audio — which is
+personal data, and arguably voice biometrics — never leaves EU infrastructure. This is what turns
+the data-governance position in the proposal from an aspiration into an architectural fact, and it
+is consistent with hosting the whole system on an EU VPS. Routing the same audio through a
+third-country ASR API would undermine that argument entirely.
+
+### 2.1.1 Why the ASR layer sits *outside* the compliance graph
+
+Whisper is node 0 rather than node 1, and that boundary is deliberate. The 36-node graph is
+evaluated on **fixed transcripts**, so its coverage, latency and determinism figures — the Article I
+deliverable — are not confounded by speech-recognition error. The audio path is built and
+demonstrated, but ASR word-error rate is measured as a property of the ASR layer, not folded into
+the compliance layer's numbers. Two components, assessed separately, each on its own terms.
+
+The practical test of the separation: the graph cannot tell whether an utterance was typed,
+uploaded, or transcribed. If that ever stops being true, the boundary has leaked.
 
 ---
 
@@ -61,17 +99,17 @@ V3.1: { method: sentence_transformer, template_set: nav_intent, threshold: 0.58 
 ```mermaid
 flowchart TD
     A1["Typed entry"]
-    A2["Microphone capture"]
-    A3["Audio file upload"]
-    ASR["chatter.ai ASR<br/>Whisper plus diarisation"]
+    A2["Transcript upload<br/>CSV / Excel / Word / text"]
+    A3["Audio input<br/>WAV / MP3 / mic capture"]
+    ASR["Whisper ASR<br/>open weights, self-hosted<br/>+ diarisation"]:::asr
 
     A1 --> R
-    A2 --> ASR
+    A2 --> R
     A3 --> ASR
     ASR --> R
 
-    R["1. Input Router<br/>writes raw_text, diarized_utterances,<br/>session_metadata"]
-    R --> Q{"2. Signal Quality Gate<br/>ASR confidence above threshold?"}
+    R["1. Input Router<br/>writes raw_text, labelled_utterances,<br/>session_metadata"]
+    R --> Q{"2. Transcript Quality Gate<br/>well-formed? ASR confidence?"}
 
     Q -->|degraded| DEG["Lexical-only path<br/>flag low confidence"]
     Q -->|acceptable| FAN
@@ -110,6 +148,8 @@ flowchart TD
     ROUTE2 -->|critical| ALERTUI["Alert view<br/>escalation to instructor"]
     ROUTE2 -->|standard| DASH["9. Dashboard Renderer<br/>heatmap, radar, timeline,<br/>recommendations"]
 
+    classDef asr fill:#e8f1fd,stroke:#5993ee,stroke-width:2px,color:#1a4d8f
+
     style ROUTER fill:#fadbd8,stroke:#922b21,stroke-width:3px
     style ALERT fill:#fadbd8,stroke:#922b21,stroke-width:2px
     style FAN fill:#d1f2eb,stroke:#0e6655,stroke-width:2px
@@ -130,10 +170,10 @@ One typed object passed between nodes. Nodes **return partial updates**; they ne
 | Key | Type | Written by | Description |
 |---|---|---|---|
 | `session_id` | `str` (UUID) | Input Router | Primary key; the join key for the audit trail |
-| `raw_transcript` | `str` | Input Router | Normalised full text, all input modes |
-| `diarized_utterances` | `list[Utterance]` | Input Router | Ordered, speaker-attributed, timestamped |
+| `raw_transcript` | `str` | Input Router | Normalised full text, both input modes |
+| `labelled_utterances` | `list[Utterance]` | Input Router | Ordered, speaker-attributed, timestamped. Speaker labels are read from the transcript, not inferred from audio |
 | `session_metadata` | `SessionMetadata` | Input Router | Pseudonymised operator ID, scenario, date, channel, training phase |
-| `signal_quality` | `SignalQuality \| None` | Signal Quality Gate | ASR confidence, diarisation completeness, degraded-path flag |
+| `signal_quality` | `SignalQuality \| None` | Transcript Quality Gate | Speaker-attribution completeness, empty-utterance count, encoding warnings, degraded-path flag |
 | `variable_results` | `dict[str, VariableHit]` | 36 nodes → reducer | **The fan-in target.** One entry per variable |
 | `theme_rollup` | `dict[str, ThemeSummary]` | Consensus node | The 7 WP4.4 themes |
 | `master_metrics` | `MasterMetrics \| None` | Risk Stratification | FA, IA, UQ, LC, CA — 0–100 each |

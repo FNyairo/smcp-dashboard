@@ -93,8 +93,8 @@ hard part of the input problem."
 ▸ Stage 4  SMCP content matching, which gives a broad intent label.
 ▸ Red box  What the pipeline does not produce is a judgement about compliance.
 
-LAND  "We build on chatter.ai. The gap this thesis occupies is what comes after
-transcription."
+LAND  "We build on open-source Whisper ASR. The gap this thesis occupies is what
+comes after transcription."
 
 SAY PLAINLY  Frame this as building on the investment, not as a shortfall. The
 pipeline does exactly what it was designed to do. Knowing that a transmission
@@ -295,11 +295,11 @@ REF  Regulation (EU) 2016/679, Articles 5 and 6(1)(a) ·
 
 OPEN  "Three ways in, one analysis layer."
 
-▸ Home     Typed entry, CSV upload and audio all converge on the same session
+▸ Home     Typed entry, transcript upload and audio converge on the same session
            object, so every downstream view is input-agnostic.
-▸ Analyse  Typed and CSV run today against the real engine. The audio path
-           routes to chatter.ai — that is the next integration, and it is wired
-           to a placeholder rather than faked.
+▸ Analyse  Typed, CSV, Word and text all run today against the real engine.
+           The audio path puts Whisper transcription in front of that same graph —
+           specified and demonstrated, not yet wired end to end.
 
 LAND  "This is the real detection engine, not a mock — and it is scope-frozen on
 purpose."
@@ -483,12 +483,22 @@ IF NOBODY STARTS  Offer the composite-score argument from slide 7 as bait: "The
 question I expected was why we do not simply weight the critical variables more
 heavily — I am glad to go into that if it is useful."
 
-THE THREE QUESTIONS MOST LIKELY TO COME
+THE FOUR QUESTIONS MOST LIKELY TO COME
+  0  "Why Whisper?"  →  Three reasons, in order. Open weights under an MIT
+     licence, so there is no vendor lock-in and no per-minute API cost as the
+     corpus grows. Trained on roughly 680,000 hours of multilingual audio, so it
+     degrades gracefully on the noise, accent variation and code-switching that
+     characterise VHF rather than failing sharply. And it is self-hostable — the
+     audio never leaves EU infrastructure, which is what makes the GDPR position
+     in the proposal defensible rather than aspirational. Domain adaptation on
+     maritime vocabulary is where the remaining error is addressed.
   1  "How do you know the detection is correct?"  →  We do not claim criterion-
      related accuracy. We claim full variable coverage within a measured latency
      envelope, with well-formed reproducible output, and we establish operational
      validity by expert judgement. That delimitation is stated in the proposal,
-     not buried.
+     not buried. Note the compliance graph is evaluated on fixed transcripts, so
+     ASR error is not folded into that measurement — the two layers are assessed
+     separately, which is the point of keeping them separable.
   2  "Why not use an LLM for all of it?"  →  A fine-tuned LLM verification layer
      is designated future work and the architecture anticipates it — it would
      register as a Semantic Arbiter node behind a conditional edge, as a second
@@ -543,7 +553,10 @@ Refs: UNCTAD 2023 · A.918(22) · Farjami 2024 · Nursyam et al. 2025 · Schriev
 Build: 4 pipeline stages left→right → red "Compliance?" box → the question → key point
 
 • Frame as building on DigiMar, not as a shortfall — the pipeline does what it was designed to do
-• chatter.ai stages: segmentation → Whisper (domain-adapted) → diarisation → SMCP intent match
+• ASR stages: segmentation → Whisper (domain-adapted) → diarisation → SMCP intent match
+• Why Whisper: MIT-licensed and self-hostable (no vendor lock-in, no per-minute API cost),
+  trained on ~680k h of multilingual audio so it degrades gracefully on noise, accent and
+  code-switching — exactly VHF conditions — and runs on-premise, keeping seafarer audio in-EU
 • Knowing a transmission was a question ≠ knowing whether it was a compliant question
 • The red box is the gap this thesis occupies
 
@@ -662,10 +675,12 @@ Refs: GDPR Arts. 5 and 6(1)(a) · IACS UR E26""",
 9: """0:40  ·  running 7:40  ·  4 clicks  ·  CUT THIS FIRST if running long
 Build: home → analyse → key point
 
-• Typed, CSV and audio converge on the same session object — every downstream view is
-  input-agnostic
-• Typed + CSV run today against the real engine. Audio routes to chatter.ai — next
-  integration, wired to a placeholder rather than faked.
+• Typed entry, transcript upload and audio converge on the same session object — every
+  downstream view is input-agnostic
+• Typed, CSV, Word and text run today against the real engine. Audio adds Whisper
+  transcription ahead of the same graph — specified, not yet wired end to end.
+• If asked "why Whisper?": open weights + MIT licence, self-hostable so audio never leaves
+  the EU, and robust to the noise/accent/code-switching that characterises VHF
 • Say clearly: real detection engine, not a mock
 • MVP deliberately limited to 5 of 36 variables — prove the whole path end to end
   (auth, consent, ingest, detection, persistence, recommendations) before widening

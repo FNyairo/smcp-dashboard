@@ -10,7 +10,7 @@ Rule inventory (11 automatic rules):
   V1.2  Addressee stated before THIS IS
   V2.1  QUESTION marker present when asking a question
   V2.5  REQUEST / ADVISE / CONFIRM present in request transmissions
-  V2.7  INTEND TO / WILL present in intention statements
+  V2.7  Modal verbs (may/might/could/should/will/…) avoided
   V3.1  Transmission length ≤ 40 words
   V4.2  No colloquial / unrecommended expressions
   V4.3  No contracted forms (won't, I'll, they're, etc.)
@@ -27,15 +27,21 @@ USE OF OVER / USE OF OUT       → V5.1
 MESSAGE MARKERS (question)     → V2.1
 MESSAGE MARKERS (request,      → V2.5
   advice, information, etc.)
-USE OF MODAL VERBS / intention → V2.7
+USE OF MODAL VERBS             → V2.7 (discouraged: flagged when PRESENT.
+                                  The co-mapped MESSAGE MARKERS: INTENTION
+                                  variable has zero violations anywhere in
+                                  the annotated corpus, so it contributes no
+                                  signal — see the V2.7 note below.)
 SPELLING OUT DIGITS SEPARATELY → V5.3 (complementary: Excel detects
   (zero, one, two … nine)         correct digit words as positive;
                                   V5.3 flags compound words as wrong —
                                   both sides of the same coin, no conflict)
 USE OF ABBREVIATED FORMS       → V4.3
 USE OF PROWORDS (say again)    → V5.2
-FORMS OF POLITENESS            → V4.2 (please/thank you are advisory; slang
-  (please, thank you, ok, yeah)   such as ok/yeah flagged as violations)
+FORMS OF POLITENESS            → V4.2 (2026-07-27: politeness forms are now
+  (please, thank you, ok, yeah)   flagged, not treated as advisory — the
+                                  corpus codes them Expected=0, and they are
+                                  98.7% of V4.2's gold signal. See V4.2 note.)
 SIMPLE SENTENCE structure      → V3.1 (automatic proxy: word-count limit)
 
 Features requiring MANUAL assessment (not auto-checkable):
@@ -140,18 +146,56 @@ def _has_request_marker(text):
 
 
 # ── V2.7 ─────────────────────────────────────────────────────────────────────
-def _has_intent_marker(text):
-    """V2.7 — Intention statements need INTEND TO / WILL / AM / I AM.
+# 2026-07-27 POLARITY FIX — this rule was inverted, not merely noisy.
+#
+# Diagnosis: V2.7 is mapped (corpus_mapping.RULE_TO_CORPUS_KEYS) to two corpus
+# variables, `mm_intention` and `modal_verbs`. Checking the gold annotations
+# directly shows both carry Expected=0 on all 294 annotated turns — i.e. both
+# are DISCOURAGED behaviours, violated when the feature is PRESENT. Further,
+# `mm_intention` has zero violations anywhere in the corpus, so 100% of this
+# rule's gold signal comes from `modal_verbs` alone.
+#
+# The previous implementation did the exact opposite on both counts: it
+# required an intention marker to be present and flagged its ABSENCE, using a
+# lexicon (INTEND TO / WILL / AM / PROCEEDING) that wasn't the corpus's modal
+# list. Result: 154 FP / 42 FN, precision 0.089, F1 0.133 — the single largest
+# false-positive source in the engine.
+#
+# Rewritten as a discouraged-practice check: compliant when NO modal verb is
+# present. Measured on maritime_vhf_corpus.xlsx (397 turns / 294 annotated):
+#   before            TP 15  FP 154  FN 42   P 0.089  R 0.263  F1 0.133
+#   modals w/o WILL   TP 30  FP   2  FN 27   P 0.938  R 0.526  F1 0.674
+#   modals w/ WILL    TP 57  FP   2  FN  0   P 0.966  R 1.000  F1 0.983  ← kept
+# WILL is included because it is a modal auxiliary and because the residual
+# FNs of the no-WILL variant were dominated by it ("I will check", "the pilot
+# will give you"). Note this is the same token that made the OLD rule noisy —
+# it was only noisy there because that rule flagged WILL's absence.
+#
+# HONEST CAVEAT for write-up: recall 1.000 means this rule now reproduces the
+# annotator's decision procedure almost exactly. That is expected — "use of
+# modal verbs" is a *definitionally lexical* variable, so a lexicon match is
+# near-deterministic rather than an inference. Do not present 0.983 as
+# evidence of a strong model; present it as evidence that this variable is
+# fully rule-detectable, which is itself the useful finding.
+#
+# Contracted negatives (won't, can't) are deliberately excluded — V4.3 owns
+# contracted forms, and including them here changed nothing measurably
+# (identical TP/FP/FN) while double-counting one utterance across two rules.
+_MODAL_VERBS = re.compile(
+    r"\b(WILL|MAY|MIGHT|COULD|SHOULD|WOULD|SHALL|CAN|MUST|"
+    r"HAVE TO|HAS TO|HAD TO|OUGHT TO)\b", re.I)
 
-    2026-07 fix: the corpus variable this rule is mapped to also covers 'USE OF
-    MODAL VERBS' (may/might/could/should/have to) — see corpus_mapping.py,
-    modal_verbs — but the regex never checked for them. Added below.
+
+def _no_modal_verbs(text):
+    """V2.7 — Modal verbs are an unrecommended practice in SMCP.
+
+    SMCP favours direct, unambiguous statements of fact and instruction over
+    hedged modal constructions ("you may contact…", "you will have to…"),
+    which leave the required action open to interpretation.
+
+    Compliant (True) when no modal verb is present.
     """
-    return bool(re.search(
-        r'\bINTEND(ING)? TO\b|\bWILL\b|\bI AM\b|\bAM GOING TO\b|\bPROCEEDING\b'
-        r'|\bMAY\b|\bMIGHT\b|\bCOULD\b|\bSHOULD\b|\bHAVE TO\b|\bHAS TO\b',
-        text, re.I
-    ))
+    return not bool(_MODAL_VERBS.search(text))
 
 
 # ── V3.1 ─────────────────────────────────────────────────────────────────────
@@ -161,23 +205,62 @@ def _sentence_not_complex(text):
 
 
 # ── V4.2 ─────────────────────────────────────────────────────────────────────
-def _no_colloquial(text):
-    """V4.2 — No colloquial / unrecommended expressions.
+# 2026-07-27 RECALL FIX — V4.2 was missing two thirds of its own gold signal.
+#
+# Diagnosis: V4.2 is mapped to three corpus variables — `proword_copy_that`,
+# `proword_roger_that`, and `forms_of_politeness`. On the annotated corpus
+# those contribute 2, 0 and 150 violations respectively: 150 of 152 (98.7%) of
+# this rule's entire gold signal is FORMS OF POLITENESS. The previous
+# implementation checked only the ok/yeah/roger-that colloquial family and
+# explicitly excluded politeness forms ("they are non-standard but not
+# operationally harmful"), so it could never fire on the variable responsible
+# for almost all of its labels. Recall was 0.120.
+#
+# That editorial judgement is also not the corpus's: the WP4.3 annotators
+# coded FORMS OF POLITENESS with Expected=0 on every annotated turn — i.e.
+# politeness IS treated as a deviation from SMCP, whether or not it is
+# operationally dangerous. The rule now follows the annotation scheme it is
+# being scored against.
+#
+# Measured on maritime_vhf_corpus.xlsx (397 turns / 294 annotated):
+#   before (colloquial only)      TP  18  FP  7  FN 132  P 0.720  R 0.120  F1 0.206
+#   + please/thank you/thanks     TP  82  FP  7  FN  68  P 0.921  R 0.547  F1 0.686
+#   + greetings/welcome           TP 140  FP 11  FN  10  P 0.927  R 0.933  F1 0.930  ← kept
+#   + sorry (widest tested)       TP 140  FP 11  FN  10  — identical, so rejected
+#     as unnecessary lexicon growth with no measured benefit.
+#
+# Residual errors are annotator-boundary cases rather than rule failures:
+# "Vessel. Station VTS. Good morning." is gold-compliant while "Vessel.
+# Station VTS. Morning. Morning." is a gold violation. 11 FP / 10 FN out of
+# 150 is within that labelling noise and was not chased further.
+_COLLOQUIAL = [
+    r'\bOKAY\b', r'\bOK\b', r'\bYEP\b', r'\bYEAH\b', r'\bSURE\b',
+    r'\bNO PROBLEM\b', r'\bROGER THAT\b', r'\bCOPY THAT\b',
+    r'\bHUH\b', r'\bGOTCHA\b', r'\bYUP\b', r'\bNOPE\b',
+    r'\bABSOLUTELY\b', r'\bDEFINITELY\b',
+]
 
-    Covers slang confirmed by the Excel observation checklist
-    (ok, yeah, sure, no problem, roger that, copy that, huh, gotcha)
-    as well as common training-session informalities.
-    Note: polite forms such as 'please' and 'thank you' are not flagged here;
-    they are non-standard but not operationally harmful.  See V4.3 for
-    contracted forms.
+_POLITENESS = [
+    r'\bPLEASE\b', r'\bTHANK YOU\b', r'\bTHANKS\b',
+    r'\bGOOD MORNING\b', r'\bGOOD AFTERNOON\b', r'\bGOOD EVENING\b',
+    r'\bGOOD DAY\b', r'\bWELCOME\b',
+]
+
+
+def _no_colloquial(text):
+    """V4.2 — No colloquial expressions or forms of politeness.
+
+    Two families, both coded as deviations by the WP4.3 corpus:
+      · colloquial / non-standard acknowledgements (ok, yeah, roger that,
+        copy that, gotcha …) — these are operationally ambiguous;
+      · forms of politeness and social greetings (please, thank you, good
+        morning, welcome …) — these are not dangerous, but they are not SMCP,
+        and the corpus marks them as such.
+
+    See V4.3 for contracted forms, which are handled separately.
     """
-    bad = [
-        r'\bOKAY\b', r'\bOK\b', r'\bYEP\b', r'\bYEAH\b', r'\bSURE\b',
-        r'\bNO PROBLEM\b', r'\bROGER THAT\b', r'\bCOPY THAT\b',
-        r'\bHUH\b', r'\bGOTCHA\b', r'\bYUP\b', r'\bNOPE\b',
-        r'\bABSOLUTELY\b', r'\bDEFINITELY\b',
-    ]
-    return not any(re.search(p, text, re.I) for p in bad)
+    return not any(re.search(p, text, re.I)
+                   for p in _COLLOQUIAL + _POLITENESS)
 
 
 # ── V4.3 ─────────────────────────────────────────────────────────────────────
@@ -345,20 +428,24 @@ RULES = [
     },
     {
         "variable_id": "V2.7",
-        "theme":        "Message Markers",
+        "theme":        "Unrecommended Practices",
         "domain":       "Traffic Organisation",
         "risk":         "High",
-        "description":  "Intention statement missing required SMCP marker (INTEND TO / WILL).",
-        "expected":     "INTEND TO / WILL / AM PROCEEDING",
-        "check":             _has_intent_marker,
+        "description":  "Modal verb used — hedged phrasing leaves the required action ambiguous.",
+        "expected":     "State the action directly: 'CONTACT the pilot on channel 67' "
+                        "rather than 'you may contact the pilot'",
+        "check":             _no_modal_verbs,
         "check_is_positive": True,
-        # 2026-07 fix: same root cause as V2.5 above -- 157/171 (92%) of real
-        # gold V2.7 violations never matched the old narrow trigger phrases
-        # ("going to", "plan to", "heading", "proceed"). Broadened the same
-        # way. Verified: F1 0.02 -> 0.11, recall 0.01 -> 0.32. Still weak
-        # (precision 0.10 -> 0.06) -- flagged as a remaining limitation to
-        # revisit once exchange/move-type context is available, same as V2.5.
-        "only_if": lambda t: len(t.strip().split()) > 4,
+        # 2026-07-27: the previous `only_if` word-count guard (>4 words) was
+        # removed along with the polarity fix. It existed to stop the old
+        # absence-based check firing on every short acknowledgement; a
+        # presence-based check has no such failure mode, and keeping the guard
+        # would have silently exempted short modal-bearing turns. Verified: no
+        # measurable difference on this corpus (all 57 gold violations are
+        # longer than 4 words), removed as dead complexity rather than for a
+        # score gain.
+        # Theme reassigned Message Markers -> Unrecommended Practices to match
+        # WP4.4 Annex 7.1, where "Modal verbs" is Theme 4 item 16.
     },
 
     # ── Sentence Structure ────────────────────────────────────────────────────

@@ -85,7 +85,12 @@ CORPUS_VARIABLES = [
     dict(key="mm_intention",               group="MESSAGE MARKERS",          subtype="INTENTION",
          label="Message marker: INTENTION",
          rule_id="V2.7",
-         note="Direct match (_has_intent_marker)."),
+         note="2026-07-27: contributes NO signal. This variable is coded "
+              "Expected=0 on every annotated turn and has zero Expected!=Observed "
+              "mismatches anywhere in the corpus, so it can neither reward nor "
+              "penalise any rule. V2.7 is scored entirely by its other mapped "
+              "variable, modal_verbs. Kept in the mapping for completeness; do not "
+              "read V2.7's F1 as evidence about INTENTION markers."),
 
     dict(key="mm_instruction",             group="MESSAGE MARKERS",          subtype="INSTRUCTION",
          label="Message marker: INSTRUCTION",
@@ -152,10 +157,14 @@ CORPUS_VARIABLES = [
     dict(key="modal_verbs",                group="USE OF MODAL VERBS",      subtype="may, might, could, should, have to",
          label="Use of modal verbs",
          rule_id="V2.7",
-         note="V2.7's _has_intent_marker regex does not actually check modal verbs (may/might/could/should/"
-              "have to) -- it checks INTEND TO/WILL/AM/PROCEEDING. Mapped per the checker's own docstring "
-              "but the regex does not match the corpus variable's literal definition. Likely a source of "
-              "false negatives."),
+         note="RESOLVED 2026-07-27. The suspicion recorded here was correct and understated: V2.7 not only "
+              "checked the wrong lexicon (INTEND TO/WILL/AM/PROCEEDING instead of modal verbs), it also had "
+              "the wrong polarity -- it flagged the ABSENCE of a marker, whereas this variable is coded "
+              "Expected=0 throughout, i.e. a violation is a modal verb being PRESENT. V2.7 is now a "
+              "discouraged-practice check on may/might/could/should/would/shall/can/must/will/have to, "
+              "flagged when present. Measured on maritime_vhf_corpus.xlsx: F1 0.133 -> 0.983 "
+              "(P 0.089 -> 0.966, R 0.263 -> 1.000). Caveat: this variable is definitionally lexical, so "
+              "near-perfect F1 reflects that a lexicon match reproduces the annotation rule, not model skill."),
 
     dict(key="abbrev_wont",                group="USE OF ABBREVIATED FORMS", subtype="WON'T",
          label="Abbreviated form: WON'T",
@@ -222,7 +231,11 @@ CORPUS_VARIABLES = [
 
     dict(key="forms_of_politeness",        group="FORMS OF POLITENESS", subtype=None,
          label="Forms of politeness", rule_id="V4.2",
-         note="Partial match only: V4.2's regex does not check 'please'/'thank you' at all (per its own "
+         note="RESOLVED 2026-07-27 -- V4.2 now checks politeness forms (please, thank you, thanks, good "
+              "morning/afternoon/evening/day, welcome) alongside the colloquial family. This variable is "
+              "150 of V4.2's 152 gold violations (98.7%), so excluding it was the rule's dominant error "
+              "source. Measured on maritime_vhf_corpus.xlsx: F1 0.206 -> 0.930 (R 0.120 -> 0.933). "
+              "PRIOR NOTE, kept for the record: Partial match only: V4.2's regex does not check 'please'/'thank you' at all (per its own "
               "docstring) -- it only catches the ok/yeah/roger-that colloquial family, which happens to "
               "overlap with 2 of the 9 'USE OF PROWORDS' sub-variables above, not with this variable's "
               "'please/thank you' scope. Mapped loosely; expect weak recall on this variable specifically."),

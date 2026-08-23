@@ -137,6 +137,20 @@ st.set_page_config(
 # SMCP_Dashboard_MVP_Scope.md — included and reported honestly, not polished
 # further. Their confidence numbers are genuinely weak; the UI does not hide
 # that (see render_risk_bar, which shows this same number to the user).
+#
+# ⚠ STALE AS OF 2026-07-27 — V4.2 ONLY. The V4.2 rule was corrected that day
+# (it was missing forms-of-politeness, which are 98.7% of its gold signal —
+# see smcp_analysis/checker.py). On the 397-turn maritime_vhf_corpus.xlsx its
+# F1 went 0.206 -> 0.930. The 26.4 below is the OLD rule's number on the FULL
+# 2,238-turn corpus, so it is neither the old-corpus-new-rule figure nor the
+# new-corpus figure — it simply predates the fix.
+#
+# It is deliberately NOT overwritten with the 397-turn number: mixing a
+# subset-corpus figure into a table whose every other entry is a full-corpus
+# figure would be worse than leaving it visibly stale. Correct fix: re-run
+# dashboard/eval_harness_real.py against maritime_vhf_corpus_full.xlsx once
+# that file is available, then update BOTH V4.2 and V2.7 here from the same
+# source. Tracked in HANDOVER.md §5.
 F1_PCT = {"V1.1": 99.5, "V2.1": 79.1, "V4.3": 97.2, "V4.2": 26.4, "V3.1": 22.6}
 
 SHORT_NAME = {

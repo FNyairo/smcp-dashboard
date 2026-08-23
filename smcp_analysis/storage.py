@@ -176,10 +176,23 @@ class SessionStore:
                 )
             """)
             # Migrate-safe: a pre-existing local smcp_sessions.db from before
-            # these two columns existed won't get them from CREATE TABLE IF
-            # NOT EXISTS (a no-op on an existing table), so add them
-            # explicitly and ignore the "duplicate column" error otherwise.
-            for col, coltype in (("payload", "TEXT"), ("app_session_id", "TEXT")):
+            # a column existed won't get it from CREATE TABLE IF NOT EXISTS
+            # (a no-op on an existing table), so add each explicitly and
+            # ignore the "duplicate column" error otherwise.
+            #
+            # 2026-07-27 BUG FIX: `user_id` was missing from this list. A
+            # smcp_sessions.db created before user_id was introduced therefore
+            # kept 12 columns while save_session() supplied 13 values, and
+            # every save crashed with:
+            #     sqlite3.OperationalError: table smcp_sessions has 12 columns
+            #     but 13 values were supplied
+            # Reported from a real local MVP run against a database file dating
+            # from 2026-07-05. Adding user_id here is only half the fix — see
+            # the named-column INSERT in save_session(), which is what stops
+            # this class of bug recurring.
+            for col, coltype in (("user_id", "TEXT"),
+                                 ("payload", "TEXT"),
+                                 ("app_session_id", "TEXT")):
                 try:
                     con.execute(f"ALTER TABLE {TABLE} ADD COLUMN {col} {coltype}")
                 except sqlite3.OperationalError:
@@ -238,9 +251,27 @@ class SessionStore:
             return r.json()[0]["id"]
 
         rid = str(uuid.uuid4())
+        # 2026-07-27: columns are now NAMED explicitly rather than relying on
+        # positional `INSERT INTO t VALUES (...)`.
+        #
+        # Why this matters more than the crash it fixes: ALTER TABLE ADD COLUMN
+        # appends to the END of a table's column order, but this table's
+        # declared order puts user_id BEFORE payload/app_session_id. So on any
+        # database migrated by the loop in _init_sqlite(), the physical column
+        # order is (..., engine_version, payload, app_session_id, user_id)
+        # while the tuple below is ordered (..., engine_version, user_id,
+        # payload, app_session_id). A positional INSERT would have silently
+        # written user_id into payload, payload into app_session_id, and
+        # app_session_id into user_id — three columns of corrupted data, no
+        # error raised. Naming the columns makes physical order irrelevant.
         with sqlite3.connect(self.sqlite_path) as con:
             con.execute(
-                f"INSERT INTO {TABLE} VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?)",
+                f"""INSERT INTO {TABLE} (
+                        id, created_at, source, operator_id, transcript,
+                        total_utterances, compliance_rate, violation_counts,
+                        violations, engine_version, user_id, payload,
+                        app_session_id
+                    ) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?)""",
                 (rid, _now_iso(), record["source"], record["operator_id"],
                  record["transcript"], record["total_utterances"],
                  record["compliance_rate"],

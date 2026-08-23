@@ -479,7 +479,7 @@
     <p>Design-Based Research · SpaceTime Technologies Oy, 2026</p>
   </div>
   <div class="stats-bar">
-    <div class="stat"><span id="fn-count">40</span><small>Functions</small></div>
+    <div class="stat"><span id="fn-count">46</span><small>Functions</small></div>
     <div class="stat"><span>7</span><small>Categories</small></div>
     <div class="stat"><span>9</span><small>Stakeholders</small></div>
     <div class="stat"><span>3</span><small>Scope Layers</small></div>
@@ -618,7 +618,7 @@ const FUNCTIONS = [
 
   // ── CAT 2: Detection ──
   { id:'F2.1', cat:2, title:'36-Variable SMCP Compliance Detection',
-    desc:'NLP analysis layer maps each transcribed utterance against all 36 SMCP compliance variables across 7 themes. Core RQ1 function — precision, recall, F1 evaluated against human annotators.',
+    desc:'NLP analysis layer maps each transcribed utterance against all 36 SMCP compliance variables across 7 themes. Each variable is an independent graph node reading a shared session state, so variables are evaluated in parallel rather than in sequence. Core RQ1 function — precision, recall, F1 evaluated per node against human annotators.',
     tags:['rq1'], stk:['partners','instructor','provider'] },
   { id:'F2.2', cat:2, title:'7-Theme Classification',
     desc:'Group detected violations by theme: Message Structure, Message Markers, Sentence Structure, Unrecommended Practices, Prowords, Communication Codes, Communication Style.',
@@ -639,25 +639,33 @@ const FUNCTIONS = [
     desc:'For each detected gap, retrieve the closest matching SMCP standard phrase template (IMO A.918(22)) and display it alongside the operator\'s actual utterance.',
     tags:['rq1','obj'], stk:['vts','cadet','instructor'] },
 
+  { id:'F2.8', cat:2, title:'Parallel Graph Node Execution',
+    desc:'Stateful graph orchestration: an ingest node segments the transcript into a typed session state, control fans out to all 36 variable nodes concurrently, and fans back in through a deterministic append-and-sort reducer. Analysis latency is bounded by the slowest single variable rather than the sum of all 36 — the precondition for use alongside a live VTS position. State is checkpointed per superstep, giving a replayable provenance record of which node derived which detection.',
+    tags:['rq1','obj'], stk:['partners','provider','instructor'] },
+
   // ── CAT 3: Risk ──
   { id:'F3.1', cat:3, title:'Risk Tier Assignment (Critical / High / Advisory)',
-    desc:'Automatically assign each non-compliance instance to one of three risk tiers based on the 36-variable taxonomy. Critical = safety-critical failures; High = procedural gaps; Advisory = formatting deviations.',
+    desc:'Assign each non-compliance instance to one of three risk tiers based on the 36-variable taxonomy. Critical = safety-critical failures; High = procedural gaps; Advisory = formatting deviations. Implemented as a conditional graph edge evaluated after node fan-in and before scoring, so tier governs control flow rather than presentation.',
     tags:['rq2'], stk:['instructor','provider','port','flag','shipping','partners'] },
   { id:'F3.2', cat:3, title:'IALA V-103 Domain Mapping',
     desc:'Map each detected violation to one of the five IALA V-103 competency domains: Traffic Organisation, Navigational Assistance, Port Operations, Emergency Response, Coordinated SAR.',
     tags:['rq2'], stk:['provider','port','flag','partners','instructor'] },
   { id:'F3.3', cat:3, title:'Session Risk Score Aggregation',
-    desc:'Calculate a composite session risk score from weighted sum of violation counts by tier. Display as numeric score with visual risk band indicator.',
+    desc:'Calculate a composite session risk score from weighted sum of violation counts by tier. Display as numeric score with visual risk band indicator. Runs only on the standard branch of the risk router (F3.7) — a Critical-tier session is never reduced to a composite average.',
     tags:['rq2'], stk:['instructor','provider','port','shipping'] },
   { id:'F3.4', cat:3, title:'Risk Heatmap (Variable × Domain)',
     desc:'2D heatmap showing frequency of violations per SMCP variable (rows) against IALA V-103 domain (columns). Supports expert review and expert validation in RQ2.',
     tags:['rq2'], stk:['partners','instructor','provider','port'] },
   { id:'F3.5', cat:3, title:'Critical Violation Alert System',
-    desc:'Real-time (or post-session) alert when Critical-tier violations exceed threshold. Triggers instructor notification and blocks competency sign-off pending review.',
+    desc:'Real-time (or post-session) alert when a Critical-tier violation fires. Reached directly via the conditional router (F3.7) rather than derived from a score threshold. Triggers instructor notification and blocks competency sign-off pending review.',
     tags:['rq2'], stk:['instructor','provider','port','flag'] },
   { id:'F3.6', cat:3, title:'Expert Validation Interface',
     desc:'Structured form for maritime instructors and VTS officers to review and rate risk classification assignments (Likert scale). Collects expert validation data for RQ2.',
     tags:['rq2'], stk:['instructor','partners','provider'] },
+
+  { id:'F3.7', cat:3, title:'Critical Risk Conditional Router',
+    desc:'Graph edge that bypasses composite score aggregation when a Critical-tier variable fires (missing Mayday prefix, collision-relevant failure, unacknowledged manoeuvring instruction), routing straight to a terminal alert state. Addresses the dilution problem in weighted-mean compliance indices, where one catastrophic omission averaged against 35 satisfied variables reads as a marginal decrement. Routing predicate is a pure function of the detection set — testable independently of detection accuracy — and the branch taken is written into session state, so every escalation and non-escalation is auditable.',
+    tags:['rq2','obj'], stk:['instructor','provider','port','flag','partners'] },
 
   // ── CAT 4: Visualisation ──
   { id:'F4.1', cat:4, title:'Session Compliance Summary Dashboard',

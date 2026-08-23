@@ -1,0 +1,1019 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>SMCP Dashboard – Function Brainstorm Map</title>
+<link href="https://fonts.googleapis.com/css2?family=Hedvig+Letters+Sans:opsz@12..24&display=swap" rel="stylesheet">
+<style>
+  :root {
+    --navy: #023e82;
+    --blue: #26a7df;
+    --light: #e8f4fb;
+    --white: #ffffff;
+    --grey: #f4f6f9;
+    --text: #1a2b3c;
+    --muted: #5a6a7a;
+
+    /* scope layer colours */
+    --c1: #1a5276; /* ingestion */
+    --c2: #0e6655; /* detection */
+    --c3: #922b21; /* risk */
+    --c4: #154360; /* visualisation */
+    --c5: #4a235a; /* analytics */
+    --c6: #784212; /* recommendation */
+    --c7: #283747; /* user mgmt */
+
+    --c1-bg: #d6eaf8;
+    --c2-bg: #d1f2eb;
+    --c3-bg: #fadbd8;
+    --c4-bg: #d2e9f8;
+    --c5-bg: #e8d5f5;
+    --c6-bg: #fdebd0;
+    --c7-bg: #d5d8dc;
+
+    /* stakeholder tag colours */
+    --s-cadet: #1a73e8;
+    --s-vts: #0b7285;
+    --s-instructor: #2e7d32;
+    --s-met: #6a1090;
+    --s-provider: #c0392b;
+    --s-port: #e65100;
+    --s-flag: #880e4f;
+    --s-shipping: #33691e;
+    --s-partners: #023e82;
+  }
+
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+
+  body {
+    font-family: 'Hedvig Letters Sans', sans-serif;
+    background: linear-gradient(160deg, var(--navy) 0%, #041f42 100%) fixed;
+    color: var(--text);
+    min-height: 100vh;
+  }
+
+  .overlay {
+    min-height: 100vh;
+    background: rgba(2, 62, 130, 0.88);
+    padding: 0 0 60px;
+  }
+
+  /* ── Header ── */
+  header {
+    background: rgba(2,62,130,0.97);
+    border-bottom: 3px solid var(--blue);
+    padding: 22px 32px 18px;
+    display: flex;
+    align-items: flex-end;
+    justify-content: space-between;
+    flex-wrap: wrap;
+    gap: 12px;
+  }
+  .logo-area h1 {
+    font-size: 1.35rem;
+    color: #fff;
+    letter-spacing: .5px;
+  }
+  .logo-area p {
+    font-size: .8rem;
+    color: var(--blue);
+    margin-top: 2px;
+  }
+  .stats-bar {
+    display: flex;
+    gap: 20px;
+    flex-wrap: wrap;
+  }
+  .stat {
+    text-align: center;
+    color: #fff;
+  }
+  .stat span {
+    display: block;
+    font-size: 1.6rem;
+    font-weight: 700;
+    color: var(--blue);
+    line-height: 1;
+  }
+  .stat small {
+    font-size: .7rem;
+    opacity: .7;
+    text-transform: uppercase;
+    letter-spacing: .5px;
+  }
+
+  /* ── Controls ── */
+  .controls {
+    background: rgba(255,255,255,0.07);
+    padding: 16px 32px;
+    display: flex;
+    flex-wrap: wrap;
+    gap: 12px;
+    align-items: center;
+    border-bottom: 1px solid rgba(255,255,255,0.12);
+  }
+  .controls label {
+    color: rgba(255,255,255,0.7);
+    font-size: .75rem;
+    text-transform: uppercase;
+    letter-spacing: .8px;
+    margin-right: 4px;
+  }
+  .filter-group {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 6px;
+    align-items: center;
+  }
+  .btn {
+    padding: 5px 12px;
+    border-radius: 20px;
+    border: 1.5px solid rgba(255,255,255,0.3);
+    background: transparent;
+    color: rgba(255,255,255,0.75);
+    font-size: .72rem;
+    font-family: inherit;
+    cursor: pointer;
+    transition: all .15s;
+    text-transform: uppercase;
+    letter-spacing: .5px;
+    position: relative;
+  }
+  .btn:hover {
+    border-color: rgba(255,255,255,0.6);
+    color: #fff;
+  }
+  .btn.active {
+    background: var(--blue);
+    border-color: var(--blue);
+    color: #fff;
+  }
+  .btn.multi-active {
+    border-width: 2px;
+    color: #fff;
+    box-shadow: 0 0 0 2px rgba(255,255,255,0.25);
+  }
+  .multi-hint {
+    font-size: .65rem;
+    color: rgba(255,255,255,0.35);
+    font-style: italic;
+    align-self: center;
+    white-space: nowrap;
+  }
+  .clear-btn {
+    padding: 4px 10px;
+    border-radius: 20px;
+    border: 1px dashed rgba(255,255,255,0.3);
+    background: transparent;
+    color: rgba(255,255,255,0.45);
+    font-size: .65rem;
+    font-family: inherit;
+    cursor: pointer;
+    transition: all .15s;
+    text-transform: uppercase;
+    letter-spacing: .5px;
+  }
+  .clear-btn:hover {
+    border-color: rgba(255,255,255,0.6);
+    color: rgba(255,255,255,0.8);
+  }
+  .search-box {
+    flex: 1;
+    min-width: 180px;
+    max-width: 280px;
+    padding: 6px 14px;
+    border-radius: 20px;
+    border: 1.5px solid rgba(255,255,255,0.3);
+    background: rgba(255,255,255,0.08);
+    color: #fff;
+    font-size: .8rem;
+    font-family: inherit;
+    outline: none;
+  }
+  .search-box::placeholder { color: rgba(255,255,255,0.4); }
+  .search-box:focus { border-color: var(--blue); }
+
+  /* ── View Tabs ── */
+  .view-tabs {
+    display: flex;
+    gap: 0;
+    padding: 0 32px;
+    background: rgba(255,255,255,0.04);
+    border-bottom: 1px solid rgba(255,255,255,0.1);
+  }
+  .vtab {
+    padding: 10px 22px;
+    font-size: .8rem;
+    color: rgba(255,255,255,0.5);
+    cursor: pointer;
+    border-bottom: 3px solid transparent;
+    text-transform: uppercase;
+    letter-spacing: .6px;
+    transition: all .15s;
+    font-family: inherit;
+    background: none;
+    border-top: none;
+    border-left: none;
+    border-right: none;
+  }
+  .vtab.active, .vtab:hover {
+    color: var(--blue);
+    border-bottom-color: var(--blue);
+  }
+
+  /* ── Main ── */
+  main { padding: 28px 32px; }
+
+  /* ── Category sections ── */
+  .cat-section { margin-bottom: 32px; }
+  .cat-header {
+    display: flex;
+    align-items: center;
+    gap: 12px;
+    margin-bottom: 14px;
+    cursor: pointer;
+    user-select: none;
+  }
+  .cat-dot {
+    width: 14px; height: 14px;
+    border-radius: 50%;
+    flex-shrink: 0;
+  }
+  .cat-title {
+    font-size: .9rem;
+    font-weight: 700;
+    text-transform: uppercase;
+    letter-spacing: 1px;
+    color: #fff;
+  }
+  .cat-count {
+    font-size: .72rem;
+    color: rgba(255,255,255,0.45);
+    margin-left: 4px;
+  }
+  .cat-scope-badge {
+    font-size: .65rem;
+    padding: 2px 9px;
+    border-radius: 10px;
+    margin-left: 8px;
+    font-weight: 600;
+    text-transform: uppercase;
+    letter-spacing: .5px;
+  }
+  .scope-pipeline { background: #d6eaf8; color: #1a5276; }
+  .scope-detection { background: #d1f2eb; color: #0e6655; }
+  .scope-risk { background: #fadbd8; color: #922b21; }
+  .scope-viz { background: #d2e9f8; color: #154360; }
+  .scope-analytics { background: #e8d5f5; color: #4a235a; }
+  .scope-recommendation { background: #fdebd0; color: #784212; }
+  .scope-access { background: #d5d8dc; color: #283747; }
+
+  .cards-grid {
+    display: grid;
+    grid-template-columns: repeat(auto-fill, minmax(300px, 1fr));
+    gap: 14px;
+  }
+
+  /* ── Feature Card ── */
+  .fcard {
+    background: rgba(255,255,255,0.95);
+    border-radius: 10px;
+    padding: 16px 18px 14px;
+    border-left: 5px solid;
+    box-shadow: 0 2px 10px rgba(0,0,0,0.15);
+    transition: transform .15s, box-shadow .15s;
+    position: relative;
+  }
+  .fcard:hover {
+    transform: translateY(-2px);
+    box-shadow: 0 6px 20px rgba(0,0,0,0.2);
+  }
+  .fcard.hidden { display: none; }
+
+  .fcard-top {
+    display: flex;
+    align-items: flex-start;
+    justify-content: space-between;
+    gap: 8px;
+    margin-bottom: 8px;
+  }
+  .fcard-id {
+    font-size: .65rem;
+    color: var(--muted);
+    font-weight: 600;
+    letter-spacing: .5px;
+    margin-bottom: 3px;
+  }
+  .fcard-title {
+    font-size: .88rem;
+    font-weight: 700;
+    color: var(--text);
+    line-height: 1.3;
+  }
+  .fcard-scope {
+    font-size: .6rem;
+    padding: 2px 7px;
+    border-radius: 8px;
+    white-space: nowrap;
+    font-weight: 600;
+    text-transform: uppercase;
+    flex-shrink: 0;
+    margin-top: 2px;
+  }
+  .fcard-desc {
+    font-size: .78rem;
+    color: var(--muted);
+    line-height: 1.5;
+    margin-bottom: 10px;
+  }
+  .fcard-meta {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 5px;
+    margin-bottom: 8px;
+  }
+  .rq-tag {
+    font-size: .62rem;
+    padding: 2px 7px;
+    border-radius: 6px;
+    font-weight: 600;
+    background: #e8f0fe;
+    color: #1a3f9e;
+    border: 1px solid #b3c5f7;
+  }
+  .rq-tag.rq2 { background: #fce8ff; color: #7b1fa2; border-color: #d7a3f0; }
+  .rq-tag.obj { background: #e8f5e9; color: #2e7d32; border-color: #a5d6a7; }
+  .rq-tag.chatbot { background: #fff3e0; color: #e65100; border-color: #ffcc80; }
+
+  .stakeholder-tags {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 4px;
+    padding-top: 8px;
+    border-top: 1px solid #eee;
+  }
+  .stag {
+    font-size: .6rem;
+    padding: 2px 7px;
+    border-radius: 10px;
+    color: #fff;
+    font-weight: 600;
+    text-transform: uppercase;
+    letter-spacing: .4px;
+    cursor: pointer;
+  }
+  .stag.cadet    { background: var(--s-cadet); }
+  .stag.vts      { background: var(--s-vts); }
+  .stag.instructor { background: var(--s-instructor); }
+  .stag.met      { background: var(--s-met); }
+  .stag.provider { background: var(--s-provider); }
+  .stag.port     { background: var(--s-port); }
+  .stag.flag     { background: var(--s-flag); }
+  .stag.shipping { background: var(--s-shipping); }
+  .stag.partners  { background: var(--s-partners); }
+
+  /* ── Stakeholder Matrix View ── */
+  #view-matrix { display: none; }
+  .matrix-wrap {
+    overflow-x: auto;
+    border-radius: 10px;
+    box-shadow: 0 4px 20px rgba(0,0,0,0.2);
+  }
+  .matrix-table {
+    width: 100%;
+    border-collapse: collapse;
+    background: rgba(255,255,255,0.97);
+    font-size: .72rem;
+    min-width: 900px;
+  }
+  .matrix-table th {
+    background: var(--navy);
+    color: #fff;
+    padding: 10px 12px;
+    text-align: left;
+    font-weight: 700;
+    font-size: .68rem;
+    text-transform: uppercase;
+    letter-spacing: .6px;
+    white-space: nowrap;
+  }
+  .matrix-table td {
+    padding: 8px 12px;
+    border-bottom: 1px solid #e8ecf0;
+    vertical-align: top;
+  }
+  .matrix-table tr:hover td { background: #f0f7ff; }
+  .matrix-table .fn-cell { font-weight: 600; color: var(--text); }
+  .matrix-table .cat-cell {
+    font-size: .65rem;
+    color: var(--muted);
+    white-space: nowrap;
+  }
+  .dot-yes { color: var(--s-instructor); font-size: 1rem; line-height: 1; }
+  .dot-pri { color: var(--s-cadet); font-size: 1rem; }
+  .dot-no  { color: #ddd; font-size: .8rem; }
+
+  /* ── Legend ── */
+  .legend {
+    background: rgba(255,255,255,0.08);
+    border-radius: 10px;
+    padding: 18px 22px;
+    margin-bottom: 24px;
+  }
+  .legend h3 {
+    font-size: .72rem;
+    color: rgba(255,255,255,0.6);
+    text-transform: uppercase;
+    letter-spacing: .8px;
+    margin-bottom: 12px;
+  }
+  .legend-grid {
+    display: grid;
+    grid-template-columns: repeat(auto-fill, minmax(200px, 1fr));
+    gap: 8px;
+  }
+  .legend-item {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    font-size: .73rem;
+    color: rgba(255,255,255,0.8);
+    cursor: pointer;
+    padding: 4px 8px;
+    border-radius: 6px;
+    transition: background .1s;
+  }
+  .legend-item:hover { background: rgba(255,255,255,0.1); }
+  .legend-dot {
+    width: 11px; height: 11px;
+    border-radius: 50%;
+    flex-shrink: 0;
+  }
+
+  /* ── No results ── */
+  .no-results {
+    text-align: center;
+    color: rgba(255,255,255,0.4);
+    padding: 40px;
+    font-size: .85rem;
+    display: none;
+  }
+
+  /* ── Footer ── */
+  footer {
+    text-align: center;
+    padding: 14px;
+    font-size: .68rem;
+    color: rgba(255,255,255,0.3);
+    border-top: 1px solid rgba(255,255,255,0.08);
+  }
+</style>
+</head>
+<body>
+<div class="overlay">
+
+<header>
+  <div class="logo-area">
+    <h1>SMCP Compliance Dashboard — Function Map</h1>
+    <p>Design-Based Research · SpaceTime Technologies Oy, 2026</p>
+  </div>
+  <div class="stats-bar">
+    <div class="stat"><span id="fn-count">40</span><small>Functions</small></div>
+    <div class="stat"><span>7</span><small>Categories</small></div>
+    <div class="stat"><span>9</span><small>Stakeholders</small></div>
+    <div class="stat"><span>3</span><small>Scope Layers</small></div>
+  </div>
+</header>
+
+<div class="controls">
+  <div class="filter-group">
+    <label>Category</label>
+    <button class="btn cat-btn active" data-cat="all">All</button>
+    <button class="btn cat-btn" data-cat="1" data-color="#1a5276">Ingestion</button>
+    <button class="btn cat-btn" data-cat="2" data-color="#0e6655">Detection</button>
+    <button class="btn cat-btn" data-cat="3" data-color="#922b21">Risk</button>
+    <button class="btn cat-btn" data-cat="4" data-color="#154360">Visualisation</button>
+    <button class="btn cat-btn" data-cat="5" data-color="#4a235a">Analytics</button>
+    <button class="btn cat-btn" data-cat="6" data-color="#784212">Recommendation</button>
+    <button class="btn cat-btn" data-cat="7" data-color="#283747">Access</button>
+    <button class="clear-btn" id="clearCat" style="display:none" onclick="clearCats()">✕ Clear</button>
+  </div>
+  <div style="width:100%;"></div>
+  <div class="filter-group">
+    <label>Stakeholder</label>
+    <button class="btn stk-btn active" data-stk="all">All</button>
+    <button class="btn stk-btn" data-stk="cadet" data-color="var(--s-cadet)">Cadet</button>
+    <button class="btn stk-btn" data-stk="vts" data-color="var(--s-vts)">VTS Op.</button>
+    <button class="btn stk-btn" data-stk="instructor" data-color="var(--s-instructor)">Instructor</button>
+    <button class="btn stk-btn" data-stk="met" data-color="var(--s-met)">MET</button>
+    <button class="btn stk-btn" data-stk="provider" data-color="var(--s-provider)">VTS Provider</button>
+    <button class="btn stk-btn" data-stk="port" data-color="var(--s-port)">Port Auth.</button>
+    <button class="btn stk-btn" data-stk="flag" data-color="var(--s-flag)">Flag State</button>
+    <button class="btn stk-btn" data-stk="shipping" data-color="var(--s-shipping)">Shipping Co.</button>
+    <button class="btn stk-btn" data-stk="partners" data-color="var(--s-partners)">Research Partners</button>
+    <button class="clear-btn" id="clearStk" style="display:none" onclick="clearStks()">✕ Clear</button>
+  </div>
+  <div class="filter-group" style="margin-left:auto; flex-wrap:nowrap;">
+    <span class="multi-hint" id="active-label"></span>
+    <input class="search-box" type="text" id="searchBox" placeholder="Search functions…">
+  </div>
+</div>
+
+<div class="view-tabs">
+  <button class="vtab active" onclick="switchView('cards')">Card View</button>
+  <button class="vtab" onclick="switchView('matrix')">Stakeholder Matrix</button>
+</div>
+
+<main>
+
+<!-- LEGEND -->
+<div class="legend">
+  <h3>Stakeholder Key</h3>
+  <div class="legend-grid" id="legend-grid">
+    <div class="legend-item" onclick="filterStk('cadet')"><div class="legend-dot" style="background:var(--s-cadet)"></div>Cadets &amp; Maritime Trainees</div>
+    <div class="legend-item" onclick="filterStk('vts')"><div class="legend-dot" style="background:var(--s-vts)"></div>VTS Operators</div>
+    <div class="legend-item" onclick="filterStk('instructor')"><div class="legend-dot" style="background:var(--s-instructor)"></div>Maritime Instructors</div>
+    <div class="legend-item" onclick="filterStk('met')"><div class="legend-dot" style="background:var(--s-met)"></div>MET Institutions</div>
+    <div class="legend-item" onclick="filterStk('provider')"><div class="legend-dot" style="background:var(--s-provider)"></div>VTS Training Providers</div>
+    <div class="legend-item" onclick="filterStk('port')"><div class="legend-dot" style="background:var(--s-port)"></div>Port Authorities</div>
+    <div class="legend-item" onclick="filterStk('flag')"><div class="legend-dot" style="background:var(--s-flag)"></div>Flag State Administrations</div>
+    <div class="legend-item" onclick="filterStk('shipping')"><div class="legend-dot" style="background:var(--s-shipping)"></div>Shipping Companies / Fleet Managers</div>
+    <div class="legend-item" onclick="filterStk('partners')"><div class="legend-dot" style="background:var(--s-partners)"></div>Research Partners</div>
+  </div>
+</div>
+
+<!-- CARD VIEW -->
+<div id="view-cards">
+  <div id="cards-container"></div>
+  <div class="no-results" id="no-results">No functions match your current filters.</div>
+</div>
+
+<!-- MATRIX VIEW -->
+<div id="view-matrix">
+  <div class="matrix-wrap">
+    <table class="matrix-table" id="matrix-table">
+      <thead>
+        <tr>
+          <th style="min-width:220px">Function</th>
+          <th>Category</th>
+          <th>Cadet</th>
+          <th>VTS Op.</th>
+          <th>Instructor</th>
+          <th>MET</th>
+          <th>VTS Prov.</th>
+          <th>Port Auth.</th>
+          <th>Flag State</th>
+          <th>Shipping</th>
+          <th>Partners</th>
+        </tr>
+      </thead>
+      <tbody id="matrix-body"></tbody>
+    </table>
+  </div>
+</div>
+
+</main>
+<footer>Franklin Nyairo · SMCP Compliance Dashboard · SpaceTime Technologies Oy</footer>
+</div>
+
+<script>
+// ────────────────────────────────────────────
+// DATA
+// ────────────────────────────────────────────
+const CATS = [
+  { id: 1, label: 'Data Ingestion & Pipeline', color: '#1a5276', bg: '#d6eaf8', scope: 'pipeline',      scopeLabel: 'Core Pipeline' },
+  { id: 2, label: 'SMCP Compliance Detection', color: '#0e6655', bg: '#d1f2eb', scope: 'detection',     scopeLabel: 'NLP Layer (RQ1)' },
+  { id: 3, label: 'Risk Scoring & Classification', color: '#922b21', bg: '#fadbd8', scope: 'risk',      scopeLabel: 'Risk Layer (RQ2)' },
+  { id: 4, label: 'Visualisation & Reporting',  color: '#154360', bg: '#d2e9f8', scope: 'viz',          scopeLabel: 'Dashboard UI' },
+  { id: 5, label: 'Analytics & Trend Analysis', color: '#4a235a', bg: '#e8d5f5', scope: 'analytics',    scopeLabel: 'Full Analytics' },
+  { id: 6, label: 'Training Recommendation Engine', color: '#784212', bg: '#fdebd0', scope: 'recommendation', scopeLabel: 'Rec. Engine' },
+  { id: 7, label: 'User Management & Access Control', color: '#283747', bg: '#d5d8dc', scope: 'access', scopeLabel: 'Access / Admin' },
+];
+
+const STK_LABELS = {
+  cadet: 'Cadet', vts: 'VTS Op.', instructor: 'Instructor', met: 'MET',
+  provider: 'VTS Prov.', port: 'Port Auth.', flag: 'Flag State',
+  shipping: 'Shipping', partners: 'Research Partners'
+};
+const STK_KEYS = Object.keys(STK_LABELS);
+
+const FUNCTIONS = [
+  // ── CAT 1: Ingestion ──
+  { id:'F1.1', cat:1, title:'Audio File Upload & API Ingestion',
+    desc:'Accept VHF recording files (WAV/MP3) directly or receive enhanced transcripts via chatter.ai API endpoint. Supports batch and real-time session ingestion.',
+    tags:['obj'], stk:['vts','instructor','provider','partners'] },
+  { id:'F1.2', cat:1, title:'Enhanced Transcript Import',
+    desc:'Parse diarised transcripts from chatter.ai: speaker labels, utterance timestamps, SMCP intent tags, and navigational priority scores preserved for variable-level analysis.',
+    tags:['rq1'], stk:['partners','instructor','provider'] },
+  { id:'F1.3', cat:1, title:'Session Metadata Tagging',
+    desc:'Attach operator ID, scenario type (traffic, port, SAR, pilotage), VTS centre, date, language, and training phase to each session for filtering and longitudinal analysis.',
+    tags:['obj'], stk:['instructor','provider','port','partners'] },
+  { id:'F1.4', cat:1, title:'Data Quality Validation',
+    desc:'Flag low-confidence transcriptions (Whisper confidence below threshold), incomplete diarisation, or missing SMCP intent tags before analysis proceeds.',
+    tags:['rq1'], stk:['partners','instructor'] },
+  { id:'F1.5', cat:1, title:'GDPR Anonymisation Layer',
+    desc:'Pseudonymise operator identifiers in stored data. Enforce data retention limits per GDPR Art. 5. Provide audit-ready anonymisation log.',
+    tags:['obj'], stk:['provider','port','flag','shipping','partners'] },
+
+  // ── CAT 2: Detection ──
+  { id:'F2.1', cat:2, title:'36-Variable SMCP Compliance Detection',
+    desc:'NLP analysis layer maps each transcribed utterance against all 36 SMCP compliance variables across 7 themes. Core RQ1 function — precision, recall, F1 evaluated against human annotators.',
+    tags:['rq1'], stk:['partners','instructor','provider'] },
+  { id:'F2.2', cat:2, title:'7-Theme Classification',
+    desc:'Group detected violations by theme: Message Structure, Message Markers, Sentence Structure, Unrecommended Practices, Prowords, Communication Codes, Communication Style.',
+    tags:['rq1'], stk:['instructor','vts','cadet','partners'] },
+  { id:'F2.3', cat:2, title:'Per-Utterance Confidence Scoring',
+    desc:'Assign semantic similarity confidence to each detected violation. Display confidence band (High / Medium / Low) alongside flagged utterance to support expert review.',
+    tags:['rq1'], stk:['partners','instructor'] },
+  { id:'F2.4', cat:2, title:'Human Annotation Comparison',
+    desc:'Side-by-side view comparing automated detection output against reference annotations from trained human coders. Supports inter-rater reliability calculation (Cohen\'s κ).',
+    tags:['rq1'], stk:['partners','instructor'] },
+  { id:'F2.5', cat:2, title:'False Positive / Negative Flagging',
+    desc:'Allow expert reviewers to mark system detections as false positives or missed violations. Flagged cases feed back into model evaluation and retraining pipeline.',
+    tags:['rq1','rq2'], stk:['partners','instructor'] },
+  { id:'F2.6', cat:2, title:'Utterance-Level Compliance View',
+    desc:'Interactive transcript viewer: each utterance colour-coded green (compliant) or by risk tier (red/amber/green). Click utterance to see violated variables and SMCP reference text.',
+    tags:['rq1'], stk:['vts','instructor','cadet','provider'] },
+  { id:'F2.7', cat:2, title:'Phrase Template Matching',
+    desc:'For each detected gap, retrieve the closest matching SMCP standard phrase template (IMO A.918(22)) and display it alongside the operator\'s actual utterance.',
+    tags:['rq1','obj'], stk:['vts','cadet','instructor'] },
+
+  // ── CAT 3: Risk ──
+  { id:'F3.1', cat:3, title:'Risk Tier Assignment (Critical / High / Advisory)',
+    desc:'Automatically assign each non-compliance instance to one of three risk tiers based on the 36-variable taxonomy. Critical = safety-critical failures; High = procedural gaps; Advisory = formatting deviations.',
+    tags:['rq2'], stk:['instructor','provider','port','flag','shipping','partners'] },
+  { id:'F3.2', cat:3, title:'IALA V-103 Domain Mapping',
+    desc:'Map each detected violation to one of the five IALA V-103 competency domains: Traffic Organisation, Navigational Assistance, Port Operations, Emergency Response, Coordinated SAR.',
+    tags:['rq2'], stk:['provider','port','flag','partners','instructor'] },
+  { id:'F3.3', cat:3, title:'Session Risk Score Aggregation',
+    desc:'Calculate a composite session risk score from weighted sum of violation counts by tier. Display as numeric score with visual risk band indicator.',
+    tags:['rq2'], stk:['instructor','provider','port','shipping'] },
+  { id:'F3.4', cat:3, title:'Risk Heatmap (Variable × Domain)',
+    desc:'2D heatmap showing frequency of violations per SMCP variable (rows) against IALA V-103 domain (columns). Supports expert review and expert validation in RQ2.',
+    tags:['rq2'], stk:['partners','instructor','provider','port'] },
+  { id:'F3.5', cat:3, title:'Critical Violation Alert System',
+    desc:'Real-time (or post-session) alert when Critical-tier violations exceed threshold. Triggers instructor notification and blocks competency sign-off pending review.',
+    tags:['rq2'], stk:['instructor','provider','port','flag'] },
+  { id:'F3.6', cat:3, title:'Expert Validation Interface',
+    desc:'Structured form for maritime instructors and VTS officers to review and rate risk classification assignments (Likert scale). Collects expert validation data for RQ2.',
+    tags:['rq2'], stk:['instructor','partners','provider'] },
+
+  // ── CAT 4: Visualisation ──
+  { id:'F4.1', cat:4, title:'Session Compliance Summary Dashboard',
+    desc:'EVA-principle overview panel: compliance rate by theme, total violations by tier, session risk score, IALA domain wheel. Designed per Camossi et al. (2023) exploratory visual analytics.',
+    tags:['obj'], stk:['vts','instructor','cadet','provider','port'] },
+  { id:'F4.2', cat:4, title:'Variable-Level Compliance Bar Chart',
+    desc:'Horizontal bar chart showing compliance rate for each of the 36 variables in a session. Colour-coded by risk tier. Click bar to see affected utterances.',
+    tags:['obj'], stk:['instructor','vts','cadet','partners'] },
+  { id:'F4.3', cat:4, title:'7-Theme Radar Chart',
+    desc:'Spider/radar chart displaying performance across all 7 SMCP themes simultaneously. Supports comparison between sessions or operators on a single chart.',
+    tags:['obj'], stk:['cadet','vts','instructor','provider'] },
+  { id:'F4.4', cat:4, title:'IALA V-103 Domain Performance Overview',
+    desc:'Visual breakdown of compliance gaps mapped to each of the 5 IALA V-103 domains, with risk tier distribution per domain.',
+    tags:['rq2','obj'], stk:['provider','port','flag','instructor'] },
+  { id:'F4.5', cat:4, title:'Annotated Transcript Viewer',
+    desc:'Full session transcript with inline violation badges. Each flagged utterance shows variable ID, risk tier, and corrected SMCP phrase. Exportable as annotated PDF.',
+    tags:['obj'], stk:['vts','cadet','instructor','partners'] },
+  { id:'F4.6', cat:4, title:'Operator Compliance Scorecard',
+    desc:'Per-operator summary card: overall compliance rate, top 3 gap areas, training hours, improvement trend, IALA domain distribution. Printable certificate-style format.',
+    tags:['obj'], stk:['cadet','vts','instructor','met','port','flag','shipping'] },
+  { id:'F4.7', cat:4, title:'Exportable Compliance Report (PDF/Excel)',
+    desc:'Generate formatted compliance report for any session, operator, or cohort. PDF for regulatory submission; Excel for institutional analysis. Templates aligned to STCW evidence requirements.',
+    tags:['obj'], stk:['instructor','provider','port','flag','shipping','met'] },
+
+  // ── CAT 5: Analytics ──
+  { id:'F5.1', cat:5, title:'Longitudinal Compliance Tracking',
+    desc:'Track individual operator compliance rates over time across sessions and training phases. Display progress curve with pre/post training comparison.',
+    tags:['obj'], stk:['cadet','vts','instructor','provider','shipping'] },
+  { id:'F5.2', cat:5, title:'Cross-Operator Benchmarking',
+    desc:'Anonymised cohort comparison: show how an operator\'s performance ranks against others in the same training group or VTS centre. Useful for targeted instructor intervention.',
+    tags:['obj'], stk:['instructor','met','provider','port'] },
+  { id:'F5.3', cat:5, title:'Scenario-Type Performance Analysis',
+    desc:'Filter compliance data by scenario type (SAR, pilotage, port entry, etc.) to identify whether gaps cluster around specific operational contexts.',
+    tags:['rq2'], stk:['provider','instructor','partners','port'] },
+  { id:'F5.4', cat:5, title:'Most Frequent Violation Patterns',
+    desc:'Ranked frequency list of the most common non-compliant behaviours across a cohort or institution. Identifies systemic training gaps rather than individual errors.',
+    tags:['rq2','obj'], stk:['instructor','met','provider','partners'] },
+  { id:'F5.5', cat:5, title:'Pre/Post Training Improvement Metrics',
+    desc:'Paired comparison of compliance scores before and after a training intervention. Statistical significance test (paired t-test or Wilcoxon) included in export.',
+    tags:['rq1','rq2'], stk:['instructor','met','provider','partners','shipping'] },
+  { id:'F5.6', cat:5, title:'Cohort Gap Analysis for Curriculum Planning',
+    desc:'Aggregated gap map across an entire cohort showing which SMCP themes and variables are most under-taught. Feed directly into MET curriculum revision cycles.',
+    tags:['obj'], stk:['met','instructor','provider','partners'] },
+  { id:'F5.7', cat:5, title:'Fleet-Wide Compliance Monitoring',
+    desc:'For shipping companies: aggregate compliance data across multiple VTS centres or training cohorts. Supports fleet-level safety management system (SMS) reporting.',
+    tags:['obj'], stk:['shipping','flag','port'] },
+
+  // ── CAT 6: Recommendation Engine ──
+  { id:'F6.1', cat:6, title:'Gap-to-Learning-Module Mapping',
+    desc:'Automatically match detected compliance gaps (by variable and theme) to corresponding lessons and scenarios in the SMCP Learning Module. Generate a personalised study plan ranked by risk tier.',
+    tags:['obj'], stk:['cadet','vts','instructor','provider'] },
+  { id:'F6.2', cat:6, title:'Risk-Ranked Training Plan Generation',
+    desc:'Produce a prioritised remediation plan: Critical gaps addressed first, then High, then Advisory. Include estimated time, specific SMCP variables to review, and module links.',
+    tags:['obj'], stk:['cadet','vts','instructor','met'] },
+  { id:'F6.3', cat:6, title:'AI Chatbot — Conversational VHF Practice',
+    desc:'Conversational AI agent that simulates VTS radio exchanges. Learner types or speaks responses; chatbot evaluates SMCP compliance in real time, provides feedback by variable, and adapts difficulty to gap profile. Context-aware: drills the specific variables flagged in the compliance session.',
+    tags:['chatbot','obj'], stk:['cadet','vts','instructor'] },
+  { id:'F6.4', cat:6, title:'Scenario-Based Drill Recommender',
+    desc:'Select and serve specific VHF scenarios targeting the learner\'s identified gap themes. Sequences scenarios by increasing complexity. Integrates with SMCP Learning Module scenario tab.',
+    tags:['obj'], stk:['cadet','vts','instructor','provider'] },
+  { id:'F6.5', cat:6, title:'Instructor-Assigned Remediation Pathways',
+    desc:'Instructors manually assign or override the auto-generated training plan. Set deadlines, required completion thresholds, and link to specific module sections.',
+    tags:['obj'], stk:['instructor','provider','met'] },
+  { id:'F6.6', cat:6, title:'Learning Progress Feedback Loop',
+    desc:'Sync completion data from the SMCP Learning Module back to the dashboard. Update gap profile as module activities are completed. Track whether remediation is reducing compliance failures.',
+    tags:['obj'], stk:['cadet','vts','instructor','provider','partners'] },
+  { id:'F6.7', cat:6, title:'Adaptive Difficulty Scaling',
+    desc:'Adjust scenario complexity and chatbot challenge level dynamically based on the learner\'s running compliance history. Harder scenarios trigger when core variables are consistently mastered.',
+    tags:['chatbot','obj'], stk:['cadet','vts'] },
+
+  // ── CAT 7: User Mgmt ──
+  { id:'F7.1', cat:7, title:'Role-Based Access Control',
+    desc:'Four access tiers: Trainee (own data only), Instructor (cohort data, remediation assignment), Administrator (full system), Assessor / Auditor (read-only export for compliance audit).',
+    tags:['obj'], stk:['instructor','provider','port','flag','shipping','met'] },
+  { id:'F7.2', cat:7, title:'Operator Profile Management',
+    desc:'Store operator certification level, STCW endorsements, language background, assigned training centre, and cumulative session history.',
+    tags:['obj'], stk:['instructor','provider','port','shipping'] },
+  { id:'F7.3', cat:7, title:'Session History & Activity Log',
+    desc:'Immutable log of all sessions, analyses, and training activities per operator. Exportable for STCW portfolio evidence or flag state audit.',
+    tags:['obj'], stk:['vts','cadet','instructor','port','flag','shipping'] },
+  { id:'F7.4', cat:7, title:'GDPR Data Subject Rights Module',
+    desc:'Operators can request export of their personal data (Art. 20) or deletion (Art. 17). Admin dashboard for data controller obligations.',
+    tags:['obj'], stk:['cadet','vts','provider','flag'] },
+  { id:'F7.5', cat:7, title:'Research Data Export (Anonymised)',
+    desc:'Export anonymised, aggregated compliance datasets in CSV/JSON for academic research use. Aligned with open-science outputs and reproducible research requirements.',
+    tags:['rq1','rq2'], stk:['partners','met'] },
+];
+
+// ────────────────────────────────────────────
+// STATE  (multi-select sets)
+// ────────────────────────────────────────────
+let activeCats = new Set();   // empty = all
+let activeStks = new Set();   // empty = all
+let searchTerm = '';
+let currentView = 'cards';
+
+// ────────────────────────────────────────────
+// RENDER CARDS
+// ────────────────────────────────────────────
+function renderCards() {
+  const container = document.getElementById('cards-container');
+  container.innerHTML = '';
+
+  const filteredFns = FUNCTIONS.filter(fn => matchFilters(fn));
+
+  document.getElementById('fn-count').textContent = filteredFns.length;
+
+  const cats = CATS.filter(c => activeCats.size === 0 || activeCats.has(c.id));
+  let totalVisible = 0;
+
+  cats.forEach(cat => {
+    const fns = filteredFns.filter(f => f.cat === cat.id);
+    if (!fns.length) return;
+    totalVisible += fns.length;
+
+    const section = document.createElement('div');
+    section.className = 'cat-section';
+    section.innerHTML = `
+      <div class="cat-header">
+        <div class="cat-dot" style="background:${cat.color}"></div>
+        <span class="cat-title">${cat.label}</span>
+        <span class="cat-count">(${fns.length})</span>
+        <span class="cat-scope-badge scope-${cat.scope}">${cat.scopeLabel}</span>
+      </div>
+      <div class="cards-grid" id="grid-${cat.id}"></div>
+    `;
+    container.appendChild(section);
+
+    const grid = section.querySelector(`#grid-${cat.id}`);
+    fns.forEach(fn => {
+      grid.appendChild(buildCard(fn, cat));
+    });
+  });
+
+  document.getElementById('no-results').style.display = totalVisible === 0 ? 'block' : 'none';
+}
+
+function buildCard(fn, cat) {
+  const card = document.createElement('div');
+  card.className = 'fcard';
+  card.style.borderLeftColor = cat.color;
+
+  const tagHtml = fn.tags.map(t => {
+    if (t === 'rq1') return `<span class="rq-tag">RQ1</span>`;
+    if (t === 'rq2') return `<span class="rq-tag rq2">RQ2</span>`;
+    if (t === 'obj') return `<span class="rq-tag obj">Objective</span>`;
+    if (t === 'chatbot') return `<span class="rq-tag chatbot">Chatbot</span>`;
+    return '';
+  }).join('');
+
+  const stkHtml = fn.stk.map(s =>
+    `<span class="stag ${s}" title="${STK_LABELS[s]}">${STK_LABELS[s]}</span>`
+  ).join('');
+
+  card.innerHTML = `
+    <div class="fcard-top">
+      <div>
+        <div class="fcard-id">${fn.id}</div>
+        <div class="fcard-title">${fn.title}</div>
+      </div>
+      <span class="fcard-scope scope-${cat.scope}">${cat.scopeLabel}</span>
+    </div>
+    <div class="fcard-desc">${fn.desc}</div>
+    <div class="fcard-meta">${tagHtml}</div>
+    <div class="stakeholder-tags">${stkHtml}</div>
+  `;
+  return card;
+}
+
+// ────────────────────────────────────────────
+// RENDER MATRIX
+// ────────────────────────────────────────────
+function renderMatrix() {
+  const tbody = document.getElementById('matrix-body');
+  tbody.innerHTML = '';
+
+  const filteredFns = FUNCTIONS.filter(fn => matchFilters(fn));
+
+  filteredFns.forEach(fn => {
+    const cat = CATS.find(c => c.id === fn.cat);
+    const tr = document.createElement('tr');
+    const cells = STK_KEYS.map(s => {
+      const has = fn.stk.includes(s);
+      return `<td style="text-align:center">${has ? '<span class="dot-yes">●</span>' : '<span class="dot-no">·</span>'}</td>`;
+    }).join('');
+
+    tr.innerHTML = `
+      <td class="fn-cell">${fn.id} – ${fn.title}</td>
+      <td class="cat-cell" style="color:${cat.color}">${cat.label}</td>
+      ${cells}
+    `;
+    tbody.appendChild(tr);
+  });
+}
+
+// ────────────────────────────────────────────
+// FILTERS  (multi-select logic)
+// ────────────────────────────────────────────
+function matchFilters(fn) {
+  // Category: pass if no cats selected (show all) OR fn.cat is in the selected set
+  if (activeCats.size > 0 && !activeCats.has(fn.cat)) return false;
+  // Stakeholder: pass if no stks selected (show all) OR fn.stk intersects selected set
+  if (activeStks.size > 0 && !fn.stk.some(s => activeStks.has(s))) return false;
+  // Search
+  if (searchTerm) {
+    const q = searchTerm.toLowerCase();
+    if (!fn.title.toLowerCase().includes(q) && !fn.desc.toLowerCase().includes(q) && !fn.id.toLowerCase().includes(q)) return false;
+  }
+  return true;
+}
+
+function applyFilters() {
+  updateActiveLabel();
+  if (currentView === 'cards') renderCards();
+  else renderMatrix();
+}
+
+function updateActiveLabel() {
+  const parts = [];
+  if (activeCats.size > 0) parts.push(`${activeCats.size} cat${activeCats.size > 1 ? 's' : ''}`);
+  if (activeStks.size > 0) parts.push(`${activeStks.size} stakeholder${activeStks.size > 1 ? 's' : ''}`);
+  document.getElementById('active-label').textContent = parts.length ? `Filtering: ${parts.join(', ')}` : '';
+}
+
+// ────────────────────────────────────────────
+// CONTROLS  (multi-select toggle)
+// ────────────────────────────────────────────
+document.querySelectorAll('.cat-btn').forEach(btn => {
+  btn.addEventListener('click', () => {
+    const cat = btn.dataset.cat;
+    const allBtn = document.querySelector('.cat-btn[data-cat="all"]');
+
+    if (cat === 'all') {
+      // Reset
+      activeCats.clear();
+      document.querySelectorAll('.cat-btn').forEach(b => b.classList.remove('active','multi-active'));
+      allBtn.classList.add('active');
+      document.getElementById('clearCat').style.display = 'none';
+    } else {
+      allBtn.classList.remove('active');
+      const id = parseInt(cat);
+      if (activeCats.has(id)) {
+        activeCats.delete(id);
+        btn.classList.remove('active','multi-active');
+        // style reset
+        btn.style.background = '';
+        btn.style.borderColor = '';
+        btn.style.color = '';
+      } else {
+        activeCats.add(id);
+        const color = btn.dataset.color;
+        btn.classList.add('active','multi-active');
+        btn.style.background = color;
+        btn.style.borderColor = color;
+        btn.style.color = '#fff';
+      }
+      if (activeCats.size === 0) {
+        allBtn.classList.add('active');
+        document.getElementById('clearCat').style.display = 'none';
+      } else {
+        document.getElementById('clearCat').style.display = 'inline-block';
+      }
+    }
+    applyFilters();
+  });
+});
+
+document.querySelectorAll('.stk-btn').forEach(btn => {
+  btn.addEventListener('click', () => {
+    const stk = btn.dataset.stk;
+    const allBtn = document.querySelector('.stk-btn[data-stk="all"]');
+
+    if (stk === 'all') {
+      activeStks.clear();
+      document.querySelectorAll('.stk-btn').forEach(b => {
+        b.classList.remove('active','multi-active');
+        b.style.background = '';
+        b.style.borderColor = '';
+        b.style.color = '';
+      });
+      allBtn.classList.add('active');
+      document.getElementById('clearStk').style.display = 'none';
+    } else {
+      allBtn.classList.remove('active');
+      if (activeStks.has(stk)) {
+        activeStks.delete(stk);
+        btn.classList.remove('active','multi-active');
+        btn.style.background = '';
+        btn.style.borderColor = '';
+        btn.style.color = '';
+      } else {
+        activeStks.add(stk);
+        const color = getComputedStyle(document.documentElement).getPropertyValue(`--s-${stk}`).trim() || btn.dataset.color;
+        btn.classList.add('active','multi-active');
+        btn.style.background = color;
+        btn.style.borderColor = color;
+        btn.style.color = '#fff';
+      }
+      if (activeStks.size === 0) {
+        allBtn.classList.add('active');
+        document.getElementById('clearStk').style.display = 'none';
+      } else {
+        document.getElementById('clearStk').style.display = 'inline-block';
+      }
+    }
+    applyFilters();
+  });
+});
+
+document.getElementById('searchBox').addEventListener('input', e => {
+  searchTerm = e.target.value;
+  applyFilters();
+});
+
+function clearCats() {
+  activeCats.clear();
+  document.querySelectorAll('.cat-btn').forEach(b => {
+    b.classList.remove('active','multi-active');
+    b.style.background = '';
+    b.style.borderColor = '';
+    b.style.color = '';
+  });
+  document.querySelector('.cat-btn[data-cat="all"]').classList.add('active');
+  document.getElementById('clearCat').style.display = 'none';
+  applyFilters();
+}
+
+function clearStks() {
+  activeStks.clear();
+  document.querySelectorAll('.stk-btn').forEach(b => {
+    b.classList.remove('active','multi-active');
+    b.style.background = '';
+    b.style.borderColor = '';
+    b.style.color = '';
+  });
+  document.querySelector('.stk-btn[data-stk="all"]').classList.add('active');
+  document.getElementById('clearStk').style.display = 'none';
+  applyFilters();
+}
+
+function filterStk(s) {
+  // Called from legend — toggle single stakeholder
+  const btn = document.querySelector(`.stk-btn[data-stk="${s}"]`);
+  if (btn) btn.click();
+}
+
+function switchView(v) {
+  currentView = v;
+  document.querySelectorAll('.vtab').forEach((t, i) => t.classList.toggle('active', (i === 0 && v === 'cards') || (i === 1 && v === 'matrix')));
+  document.getElementById('view-cards').style.display = v === 'cards' ? 'block' : 'none';
+  document.getElementById('view-matrix').style.display = v === 'matrix' ? 'block' : 'none';
+  applyFilters();
+}
+
+// ── INIT ──
+renderCards();
+</script>
+</body>
+</html>

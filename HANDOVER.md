@@ -1,7 +1,7 @@
 # SMCP Compliance Dashboard — Handover Note
 
 **Prepared for:** Franklin Nyairo
-**Date:** 2026-07-11 (updated same day — see §3 "2026-07-11, second pass" and §5)
+**Date:** 2026-08-23 (see §3e — deck notes finalised, file-lock status; prior passes: 2026-08-18 third pass §3d — conference deck; 2026-08-18 second pass §3c — full graph specification + **Article I validation rescoping**; 2026-08-18 first pass §3b; 2026-07-27 §3a; 2026-07-11 §3 and §5)
 **Purpose:** Paste this file (or point to it) at the start of a new chat so work can continue without re-explaining context.
 
 ---
@@ -26,6 +26,21 @@ Persistence: Supabase Postgres (EU region) with a local SQLite fallback, via `sm
 - `SMCP_Dashboard_ActionPlan_and_FunctionMap.md` — the original full 5-phase build plan. Stale "37 variables" figures corrected to 36 this session.
 - `SMCP_Dashboard_MVP_Scope.md` — freezes the MVP to 3 rules until the hypothesis is validated. Stale "39 variables" / "28 of 39 corpus variables" figures corrected this session (now 36 / 18 of 36, per `Variable_Coverage_Tracker.md`).
 - `SMCP_Dashboard_TwoIncrement_Plan.md` — sequences the full build into Increment 1 (real engine + DB, → Article I) and Increment 2 (input router, real outputs, validation + hosting, → Article II). Has a **Backlog / Work Plan** table at the bottom (added 2026-07-10) tracking speaker parsing and emotion detection as separate line items.
+
+### Research / publication documents (in `research/`) — added to this list 2026-08-18
+
+These were previously not listed here, which made it easy to change the build plan without changing the documents that describe it. All were updated 2026-08-18 and are now mutually consistent; keep them that way.
+
+- **`ThesisProposal_SMCP_Dashboard_Nyairo_2026_v6_GraphArchitecture.docx` — ⭐ THE LIVE PROPOSAL (new, 2026-08-18 second pass).** Full 12-section proposal built from scratch: background, problem, RQs and objectives, literature review including §4.4 computational graphs and §4.5 the validation-paradigm argument, methodology with the complete 9-node architecture, the two-article structure, governance, an explicit scope/delimitations section, risks, timeline, outputs, references. **This is what you send to the supervisor.** ~16 pages.
+- `README_GRAPH.md` (project root) — the Graph Implementation Blueprint. Node inventory, hybrid detection map, Mermaid flowchart, full state schema, latency projection with honest caveats. Intended as a thesis appendix and the technical reference for Article I.
+- `ConceptPaper_ArticleI_GraphArchitecture_Nyairo_2026.docx` — 3-page concept paper for Paper 1. Problem, proposal, RQ, validation strategy, what is deliberately not claimed, connection back to the proposal.
+- `ConceptPaper_ArticleII_ExpertValidation_Nyairo_2026.docx` — 3-page concept paper for Paper 2. Same structure, centred on the escalation-as-control-flow claim and the expert protocol.
+- `ThesisProposal_SMCP_Dashboard_Nyairo_2026_v5.docx` — **superseded by v6.** Retained for history. Note it still frames Article I as a precision/recall study, which the 2026-08-18 rescoping reverses — do not work from it.
+- `ExtendedAbstract_SMCP_Dashboard_IMLA31_IMEC36_Nyairo_2026.docx` — extended abstract, IMLA31 / IMEC36, Le Havre, 27–30 Oct 2026.
+- `FNyairo_2026_SMCP_Dashboard_IMLA31.docx` — the short structured abstract (Introduction / Aims / Methods / Results / Conclusion) on the conference template.
+- `DigiMar_SMCP_Dashboard_MVP_ConceptNote_Nyairo_2026.docx` — internal DigiMar stakeholder concept note for the August 2026 presentation. Contains the MVP scope, technical stack table, and the timeline to the IMLA31 full-paper deadline (15 Aug 2026).
+- `SMCP_Dashboard_Usability_and_Functionality.docx` (in the **root**, not `research/`) — the design-framework + functional catalogue + SUS protocol scaffold that feeds **Article II**. Easy to miss because of where it sits; it is the closest thing to an Article II outline that exists.
+- `Designing an Interactive SMCP Compliance Dashboard ... v2.docx` — the **expanded/vision** proposal. **Revised in place 2026-08-18 (second pass)**: new §4.5 on computational graphs; §5.2 reframed as a parallel hybrid 36-node graph with the LLM layer demoted to a future Semantic Arbiter node; §5.3 gains the Conditional Risk Router; §5.4/5.5 gain the terminal-render and prerequisite-DAG logic; §6 gains the Checkpointer audit-trail argument and marks Federated Learning as future work; five references added. It is now coherent with v6 rather than contradicting it, but it remains the *vision* document — v6 is the thesis proposal. `research/GraphEngineering_Revisions_2026-08-18.md` holds the earlier reviewable text segments and is now largely superseded by the applied edits.
 
 ---
 
@@ -59,6 +74,215 @@ All four picked up and actioned in one session (this file's own §5 numbering, i
 
 ---
 
+## 3a. 2026-07-27 session — rule-noise fix (V2.7, V4.2)
+
+**Full detail with method, numbers and caveats: `Variable_Coverage_Tracker.md`,
+section "2026-07-27 session".** Short version:
+
+- **Git status correction.** §3's warning that the 2026-07-11 second-pass
+  changes were left uncommitted is **out of date** — they were committed in
+  `0bd2eff` + `deb30af` (an accidental two-commit split of one logical change;
+  `mvp/app.py` landed in both). The bash-mount staleness bug described in §6
+  **did not reproduce this session**: byte counts moved correctly after every
+  Edit and bash's view stayed consistent with the Read tool throughout. §6 is
+  left in place as a caution, but verify before assuming it applies.
+
+- **Two rules were not merely noisy — they were wrong.**
+  - **V2.7 had inverted polarity.** It flagged the *absence* of an intention
+    marker. Its mapped corpus variable, `modal_verbs`, is coded Expected=0 on
+    every annotated turn — a violation is a modal verb being *present*. It
+    also checked the wrong lexicon. Rewritten as a modal-verb-present check:
+    **F1 0.133 → 0.983**, and 154 false positives (the engine's largest single
+    FP source) dropped to 2.
+  - **V4.2 was blind to 98.7% of its own gold signal.** `forms_of_politeness`
+    supplies 150 of its 152 violations, and the rule explicitly excluded
+    politeness forms as "not operationally harmful" — an editorial judgement
+    the corpus does not share. Politeness lexicon added: **F1 0.206 → 0.930**,
+    recall 0.120 → 0.933.
+  - **Engine-wide MICRO F1 0.615 → 0.825** on the 397-turn corpus. Held-out
+    check (seed 42, 80/20): train 0.827 vs holdout 0.816, delta −0.01 — the
+    gain generalises within this corpus.
+
+- **The diagnostic that found both is reusable and worth keeping.** Scoring
+  alone couldn't explain the noise; reading the gold **Expected** column per
+  corpus variable and classifying each as REQUIRED vs DISCOURAGED could. A
+  rule has one polarity — if it disagrees with its mapped variable, no regex
+  tuning can fix it. Re-run this whenever a rule is added or remapped.
+
+- **New: the project's first tests.** `smcp_analysis/test_checker_rules.py`,
+  9 regression tests locking in the polarity and lexicon of both fixed rules.
+  Runs under pytest or standalone. Both defects fixed this session were
+  invisible to a running app — they only surfaced by scoring against gold,
+  which is precisely the argument for having tests here.
+
+- **Do not overclaim V2.7's 0.983.** "Use of modal verbs" is a definitionally
+  lexical variable — an annotator coding it is effectively running a word
+  list, so a regex reproducing that list scores near-perfectly by
+  construction. The defensible claim is *"this variable is fully
+  rule-detectable,"* not *"the engine detects it well."* Same for the general
+  caveat that none of this is a blind test.
+
+- **Left deliberately untouched:** V5.3 (`spelling_digits` has **zero**
+  annotated turns in the 397-turn subset — no local signal to verify any
+  change against; fix it in the same pass that gets the full corpus) and the
+  MVP's `F1_PCT` table (still shows V4.2 at 26.4 — a full-corpus figure that
+  predates the fix; overwriting it with a subset figure would be worse than
+  leaving it visibly stale, and it is flagged in-code).
+
+- **Files changed:** `smcp_analysis/checker.py` (both rules + docstring
+  inventory), `smcp_analysis/test_checker_rules.py` (new),
+  `dashboard/corpus_mapping.py` (notes resolved), `dashboard/app.py`
+  (remediation copy + Learning Module gap note for V2.7's new scope),
+  `mvp/app.py` (stale-figure warning only), `Variable_Coverage_Tracker.md`,
+  `HANDOVER.md`, `SMCP_Dashboard_TwoIncrement_Plan.md`. New eval output:
+  `dashboard/eval_results_holdout_397turns_AFTER_rulefix.csv`.
+  **Not committed** — review and commit locally (see §6 on `git push`).
+
+---
+
+## 3b. 2026-08-18 session — graph engineering adopted as the architectural pattern
+
+**No code was written this session.** The change is architectural and documentary: graph engineering (stateful, node-based orchestration — LangGraph) was formally adopted as the core pattern for the detection engine, and every document that describes the system was updated to match. The engine itself is unchanged and still linear — that work is now §5 item 5.
+
+**The argument, in short.** The 36 WP4.4 risk variables have no precedence relation among them; the linear evaluator imposes an ordering the construct does not contain. Restructuring them as parallel worker nodes over a shared typed state buys three things the thesis actually needs: latency bounded by the slowest variable rather than the sum of all 36 (VTS intervention horizons are measured in seconds), per-variable P/R/F1 obtainable by exercising one node in isolation (this is Article I's deliverable table), and checkpointed provenance for reproducibility and GDPR explainability. Separately, risk-tier assignment becomes a **conditional routing edge** rather than a label read after scoring, so a Critical detection bypasses composite aggregation instead of being diluted inside a weighted mean.
+
+**Documents updated (all in this folder):**
+
+| Document | What changed |
+|---|---|
+| `research/ThesisProposal_..._v5.docx` | New §5 subsection "Shared System Architecture: Graph-Based Orchestration" (3 paras); Article I para gains node-isolation/latency/determinism reporting; Article II para gains the conditional-router argument; objectives 1–2 amended; expected outputs amended; October 2026 timeline row re-sequenced (schema → nodes). **All "37 variables" corrected to 36.** |
+| `research/ExtendedAbstract_..._IMLA31_IMEC36_....docx` | New shared-architecture paragraph in Methodology; objectives 1–2 amended; outputs amended; 37 → 36. |
+| `research/FNyairo_2026_SMCP_Dashboard_IMLA31.docx` | Methods section: graph node execution + conditional routing edge; 37-variable → 36-variable. |
+| `research/DigiMar_..._MVP_ConceptNote_....docx` | §2.1 gains an architecture paragraph (why graph-first is an MVP decision, not a later optimisation); §2.2 gains the routing edge; new "Orchestration" row in the technical stack table; June and Sept–Oct timeline rows re-worded; 37 → 36 (and "remaining 11 variables" → 10, since 36 − 26 = 10). |
+| `SMCP_Dashboard_ActionPlan_and_FunctionMap.md` | New Phase 2 sub-task **2a** (refactor to parallel graph nodes, with contract, scaffolding, and definition of done); new Phase 4 sub-task **12a** (risk tier as conditional edge); §0 gains a second structural-gap bullet; Function Map rows 6 and 11 updated; "Immediate next 3 things" re-ordered to put the refactor first; Phase 2 estimate 10–15 d → 13–19 d, Phase 4 6–9 d → 7–11 d. |
+| `SMCP_Dashboard_TwoIncrement_Plan.md` | New engine item **1b** in Increment 1 (gates items 2–4); item 2, 4, 5 re-worded; new item **3b** in Increment 2 (routing edge before real outputs); new backlog row **B9**; B6 marked blocked by B9; Increment 1 ≈3 weeks → ≈3.5 weeks. |
+| `SMCP_Dashboard_Functions.html` (root, `research/`, `OUTPUTS/` — all three copies kept identical) | Two new functions: **F2.8 Parallel Graph Node Execution** and **F3.7 Critical Risk Conditional Router**. F2.1, F3.1, F3.3, F3.5 descriptions updated. **Also fixed a pre-existing count bug:** the static header said "40 Functions" while the JS array actually held 44 (now 46). The displayed figure was always correct at runtime because the script overwrites it from `filteredFns.length` on render — but anyone reading the file source, or screenshotting before JS ran, saw 40. Static value now matches the data. Note this still differs from the Action Plan's Part A table, which lists 42 rows — the HTML has four functions the table does not. Worth reconciling once, but not urgent. |
+| `SMCP_Dashboard_Usability_and_Functionality.docx` | Not on the original update list but picked up in the sweep — it is **Article II's supporting material**, and the router is Article II's central design claim. §5 gains a paragraph explaining that prioritisation is enforced architecturally (routing edge) rather than visually, and reframing the expert protocol's sharpest question as *"does the system escalate the cases the expert would escalate?"*; §7 gains an honest limitation noting the architecture is committed but not yet built, and that build state should be recorded per validation session. 37 → 36 throughout, including two table cells. |
+| `research/GraphEngineering_Revisions_2026-08-18.md` | Drafted insert/replace segments for the **v2 expanded proposal** (`Designing an Interactive SMCP Compliance Dashboard ... v2.docx`). **Not applied** — that document is the future-work vision, not the thesis critical path, so the segments were left as reviewable text. |
+
+**One inconsistency was resolved as a side effect.** The research documents all said **37 variables**; the code, tracker, and build plans said **36** (canonical, per `WP4.4 Activity guidelines FINAL.docx.md` Annex 7.1 — settled 2026-07-11, see §5 item 1). The research documents had been missed in that pass. They now all say 36. If a "37" resurfaces anywhere, it is a stale figure, not a competing count — with one exception: `smcp_data/variables.py`'s disconnected 37-item MAYDAY/distress taxonomy is a known, separately-tracked piece of debt, not a variable-count error.
+
+**Two claims the code now owes evidence for.** The proposal and both abstracts now assert (a) that parallel execution bounds latency by the slowest variable, and (b) that per-variable accuracy is measured node-by-node. Neither is currently true of the engine. The refactor's definition of done includes logging per-node timing and a determinism check precisely so these become measured figures rather than architectural assertions. Do not submit either abstract's methods section as final until that run exists.
+
+---
+
+## 3c. 2026-08-18 session, second pass — full graph specification + validation rescoping
+
+Still no code. Two things happened, one architectural and one methodological, and the second is the bigger deal.
+
+**1. The architecture was specified in full.** The nine-node graph is now written down completely rather than gestured at: Input Router → Signal Quality Gate → 36 parallel variable nodes (Hybrid Map: regex for lexical/structural, SentenceTransformers for semantic/contextual, method assigned in configuration) → Consensus & Categorization → IALA V-103 Risk Stratification → **Conditional Risk Router (circuit breaker)** → Remediation Linker (prerequisite DAG) → Persistent Updater (Checkpointer) → Dashboard Renderer. Orchestration is `asyncio.gather`. The state schema is fixed (Pydantic `SessionState`, see Action Plan §1.6 and `README_GRAPH.md` §5).
+
+**2. Article I was rescoped from statistical accuracy to architectural feasibility.** This is the consequential change and it is documented at length in §7 below. In short: no more precision/recall/F1 as the thesis claim; Article I claims coverage + latency + structured output + determinism; operational validity moves to expert review in Article II. **Read §7 before doing anything that touches Article I.**
+
+**New documents created:**
+
+| File | What it is |
+|---|---|
+| `research/ThesisProposal_..._v6_GraphArchitecture.docx` | The full 12-section proposal. Supersedes v5. ~16 pages. |
+| `README_GRAPH.md` (root) | Graph Implementation Blueprint — nodes, Mermaid flowchart, state schema, latency projection. Thesis appendix material. |
+| `research/ConceptPaper_ArticleI_....docx` | 3-page concept paper, Paper 1 |
+| `research/ConceptPaper_ArticleII_....docx` | 3-page concept paper, Paper 2 |
+
+**Documents revised:**
+
+| File | Change |
+|---|---|
+| `research/Designing ... v2.docx` | New §4.5; §5.2 reframed (36 parallel nodes + Hybrid Map + LLM to future work); §5.3 Conditional Risk Router; §5.4/5.5 terminal render + prerequisite DAG; §6 Checkpointer + FL as future work; 5 references added |
+| `SMCP_Dashboard_ActionPlan_and_FunctionMap.md` | New §1.6 Graph State Schema (with the Pydantic sketch); Phase 2 items 5–7 rewritten around nodes / config-driven Hybrid Map / `asyncio.gather` fan-out; **F1 requirement removed and replaced with an operational validation posture**; Phase 4 item 13 rewritten as prerequisite-DAG traversal; Function Map row 9 rescoped; open-items note rewritten |
+| `HANDOVER.md` | This entry; §5 item 0; §6 asyncio/decoupling note; §7 rewritten for the rescoping |
+
+**Latency claim — one correction worth carrying forward.** The clean `36X → 1X` figure holds only for a homogeneous regex workload. On the realistic hybrid mix, with semantic nodes sharing one batched encoder pass, the projection is closer to **3×**, because the batch becomes the slowest single node. `README_GRAPH.md` §6 works this through. Report the measured figure, not the idealised one — and do not use the phrase "real-time" without stating a deadline against which it is measured.
+
+---
+
+## 3d. 2026-08-18 session, third pass — MVP conference deck
+
+**New folder: `presentation/`.** A 15-slide deck for a mixed DigiMar-and-academic audience, 10–12 minutes.
+
+> **⭐ Use `SMCP_MVP_Conference_Deck_Novia.pptx` — that is the live deck.** It is built on Novia's **2026 brand template** (`Novia-Presentation-template-EN.pptx`, also in this folder): white slides, black headings, `#FF1324` red, Be Vietnam Pro, brand cover and closing slides with the real photography, and the template's own footer strip. The earlier `SMCP_MVP_Conference_Deck.pptx` / `.pdf` are the **pre-template dark-navy draft** — superseded, kept only because the sandbox cannot delete files from this folder. Delete them yourself when convenient.
+
+- `presentation/SMCP_MVP_Conference_Deck_Novia.pptx` — the deck. **Every slide has speaker notes** carrying the timing guidance and the answers to the questions each slide invites.
+- `presentation/SMCP_MVP_Conference_Deck_Novia.pdf` — render, for a machine that isn't yours.
+- `presentation/assets/N09–N11_*.png` — the three architecture/argument diagrams in **Novia brand colours** (these are the current ones). `09–11_*.png` are their superseded dark-theme originals.
+- `presentation/assets/01–08_*.png` — the dashboard screens. Unchanged: they depict a dark-themed app, so they stay dark on the white slides.
+
+**The deck is now script-built — do not hand-edit and expect it to survive.** `presentation/build/` holds four files, so the whole thing regenerates in seconds after any content change:
+
+```bash
+cd presentation/build
+python3 build_deck.py                                  # ../SMCP_MVP_Conference_Deck_Novia.pptx
+python3 add_animation.py ../SMCP_MVP_Conference_Deck_Novia.pptx   # transitions + builds, in place
+python3 make_notes_docx.py                             # ../SMCP_MVP_Speaker_Notes.docx
+```
+
+| File | What it owns |
+|---|---|
+| `build_deck.py` | Content and layout |
+| `speaker_notes.py` | The presenter script — one entry per slide, imported by both the deck build and the printable notes |
+| `add_animation.py` | The OOXML python-pptx cannot write: `<p:transition>` per slide and the `<p:timing>` build tree |
+| `make_notes_docx.py` | Renders the script to a printable Word document |
+
+If you edit the deck in PowerPoint and later re-run the scripts, your manual edits are lost. Edit the script instead.
+
+**Speaker notes are two-tier (settled 2026-08-22).** `speaker_notes.py` holds both, and they serve different moments:
+
+| | `DECK_NOTES` → PowerPoint notes pane | `NOTES` → printable script |
+|---|---|---|
+| Style | Prompts. Bullets of substance, no prose to read aloud | Full script with the lines to say |
+| Contains | Timing, build order, the points to make, the hard numbers, the question the slide invites | Everything above plus `OPEN` / `LAND` phrasing and full citations |
+| Size | ~14,800 chars | ~23,700 chars, 12 printed pages |
+| Use it for | Presenting — glanceable in peripheral vision | Rehearsing, and as the reference copy |
+
+The first draft put the full script in the notes pane. That is the wrong artefact for delivery: a presenter reading sentences off a monitor stops talking to the room. The deck notes are now prompts — *"the asymmetry is the whole point"*, *"⚠ do not use the 80% figure"*, *"Expect: just weight the critical variables more heavily? → re-weighting shifts where dilution happens, doesn't remove it"* — while the script keeps the full wording for rehearsal.
+
+Two things keep both honest automatically. `add_animation.py` rewrites the "N clicks" figure in each slide's notes from the real build-step count, and `make_notes_docx.py` reads slide titles and step counts back out of the built deck. Neither the notes pane nor the printed script can drift from what is on screen. Anticipated-question answers are drafted for the three that will actually come: *how do you know detection is correct*, *why not just use an LLM*, and *could this run live in a VTS centre* — all on slide 16's notes.
+
+**Animation design (revised 2026-08-22).** Transitions vary by slide role: fade on the cover, architecture, consortium and closing; push-left through the argument slides; wipe on the dilution reveal; cover-left across the five demo slides; horizontal split on the two-column verdict.
+
+Builds are **step-by-step, one click each, and grouped by narrative unit rather than by position**. The heading arrives first, then each content unit in turn, with the key-point strip last. **85 build steps across the deck**, 3–8 clicks per slide. Cover, consortium and closing self-assemble rather than waiting for clicks. The template footer strip never animates.
+
+*A unit is a whole idea, not a line.* The grouping in `add_animation.py` is containment-aware: a card animates together with every shape sitting inside it, and loose shapes sharing a row (a bullet dot with its heading and body) animate together too. An earlier version grouped purely by vertical band, which split a stat card from its own caption across two clicks — the point arrived in two halves and the narrative was hard to carry. If you ever change `card()` in `build_deck.py` to a shape other than a rounded rectangle, update the `prst == "roundRect"` test that detects containers, or the grouping silently reverts to line-by-line.
+
+**Key-point strips (new).** Every content slide carries a one-line takeaway at the bottom — a red ▸ marker, the point in bold, and any source or caveat beneath it in small grey italic. Each is distilled from that slide's speaker notes and animates in **last**, so the presenter builds the content and then lands the point. The full notes remain in the notes pane; the strip is the compressed version.
+
+**Exit animations are still deliberately omitted** — removing content mid-slide costs comprehension more than it adds, and none of these slides argue by swapping one thing for another. Slide 7 is the only real candidate if you ever want one.
+
+**Two template gotchas worth remembering.** On the cover and closing slides the white card *is* the title placeholder — resizing that placeholder shrinks the card, so change only its contents, margins and anchoring. And three consortium logos in `DigiMar PPTv2.pptx` (Rijeka, Slovenian Ministry, Swedish Maritime) ship with a checkerboard or grey plate **baked into the pixels**, not as alpha; the extraction step in this session whitens low-saturation light pixels to clear them.
+
+**Brand mapping worth reusing elsewhere.** The 2026 palette maps cleanly onto the risk tiers, so the diagrams are on-brand without inventing colours: Critical `#FF1324` (brand red), High `#FF7C36` (brand orange), Advisory `#FFB838` (brand amber), OK `#5DD089` (brand green), lexical nodes `#5993EE` (brand blue), semantic nodes `#B082FF` (brand purple). Use the same mapping in the articles and the thesis figures.
+
+**Structure:** title → background → where DigiMar stops → the 36-variable taxonomy → RQs and the two articles → the compliance graph → why a graph not a list → five demo slides (access · ingest · results · evidence · output) → what the MVP does and does not establish → way forward and asks.
+
+**The dashboard screenshots are faithful recreations, not captures.** Streamlit cannot run in the Cowork sandbox, so each screen was rebuilt from the real theme CSS, gauge geometry, and risk-bar code in `mvp/app.py` — same palette (`#0a1628` / `#00b4d8` / the three tier colours), same layout, same copy. **The numbers in them are real**: the demo transcript was run through `smcp_analysis.checker` and MVP-filtered, producing 14.3% compliance and 11 deviations (6 × V1.1, 3 × V2.1, 2 × V4.3) across 7 utterances. If you want true captures before the talk, run `streamlit run mvp/app.py`, grab the eight screens, and swap them into `presentation/assets/` under the same filenames — the deck picks them up on rebuild.
+
+**One thing the deck says out loud that is worth keeping.** V1.1 fires on six of seven utterances because the engine is per-turn and wants identification on every turn. This is over-flagging, it is visible on the results slide, and the deck names it as the motivation for exchange-level analysis (§5 item 9) rather than hiding it. That is the honest framing and it also happens to be the best answer to the obvious audience question.
+
+> **⚠ Variable-ID mismatch to resolve before any submission.** The graph-engineering brief (and therefore the v6 and v2 proposal text) gives the semantic-variable examples as *"V4.3 ambiguity, V3.1 navigational intent"*. In the implemented engine, **V4.3 is Contractions and V3.1 is Transmission Length** (`smcp_analysis/checker.py`; confirmed against `Variable_Coverage_Tracker.md`). Ambiguity belongs to Theme 5 and communication style to Theme 7. The architecture diagram in `presentation/assets/09_architecture.png` sidesteps this by labelling the semantic examples by theme rather than by ID — but **the proposal text still carries the wrong IDs**. Either correct the IDs in v6 §5.2 and v2 §5.2, or reassign the variables deliberately and update the code. Do not leave the two disagreeing.
+
+---
+
+## 3e. 2026-08-23 session — deck notes finalised; deck is now stable
+
+Short session, presentation-only, no code touched. Closes out the two-tier speaker-notes work flagged as "settled 2026-08-22" in §3d — that description was already correct; this pass is where it actually shipped into the live files.
+
+**What changed:**
+- `speaker_notes.py` gained the `DECK_NOTES` dict (16 entries, ~14,800 chars) and its module docstring now explains the two-tier split. `NOTES` (the full script, ~23,700 chars) is unchanged — Franklin's instruction was explicitly "printable script can remain."
+- `build_deck.py` now imports `DECK_NOTES` (not `NOTES`) for `sl.notes_slide.notes_text_frame.text`. Rebuilt end-to-end (`build_deck.py` → `add_animation.py` → `validate.py`) — **all validations passed**, 16 slides, 16 transitions, 16 timelines, click-count sync clean.
+
+**File status as of this session — check before editing further:**
+
+| File | Status |
+|---|---|
+| `presentation/SMCP_MVP_Conference_Deck_Novia.pptx` | **Live, current.** Notes pane now prompt-style. This is the file to open. |
+| `presentation/SMCP_MVP_Speaker_Notes.pdf` | Refreshed, current. |
+| `presentation/SMCP_MVP_Speaker_Notes.docx` | **Stale — could not be overwritten, file was open in Word.** Content is still correct (its source, `NOTES`, was not edited this session) but the in-body click-count sync may be one revision behind. Re-run `python3 make_notes_docx.py` once Word is closed, or just trust the `.pdf`. |
+
+**Cleanup still pending, sandbox-protected (cannot delete from Cowork side):** `presentation/SMCP_MVP_Conference_Deck.pptx` / `.pdf` (pre-template dark-navy draft), `presentation/SMCP_MVP_Conference_Deck_Novia_preview.pdf` (stale render), `presentation/SMCP_MVP_Conference_Deck_Novia_v2.pptx` (intermediate build, now superseded by the main file). None of these are referenced by the build scripts — safe for Franklin to delete locally whenever convenient. Also a stray `~$SMCP_MVP_Speaker_Notes.docx` Word lock file will clear itself once Word closes.
+
+**Deck is now considered feature-complete for the conference.** No open items against it unless Franklin flags something after a rehearsal read-through.
+
+---
+
 ## 4. Practice/testing material generated this session
 
 - Several short (5–6 line) practice VHF transcripts for manual testing.
@@ -72,12 +296,37 @@ All four picked up and actioned in one session (this file's own §5 numbering, i
 
 In rough priority order:
 
+0. **CRITICAL PATH — Implement Graph Node Abstraction & Hybrid Map** (new, 2026-08-18, second pass). **Everything else in this list is downstream of this.** Before `smcp_analysis/checker.py` is expanded to handle all 36 variables, refactor so that **each variable is a standalone, testable callable that reads the graph `State` and writes back to it**, and run the 36 concurrently with `asyncio.gather`. This is the architectural prerequisite for the entire thesis — the proposal now stakes its RQ1 claim on parallel coverage and measured latency, and neither can be evidenced by a linear evaluator.
+
+   Order of work:
+   - **`state.py`** — the Pydantic `SessionState` (schema in `SMCP_Dashboard_ActionPlan_and_FunctionMap.md` §1.6 and `README_GRAPH.md` §5). Do this first; nothing else has a contract until it exists.
+   - **`registry.py`** — variable ID → node callable. Becomes the single source of truth for "how many variables are actually implemented".
+   - **`nodes/`** — one module per variable. Signature `async def v_x_y(state: SessionState) -> dict`. Reads state, returns a partial update, imports no other node, holds no mutable module globals.
+   - **`config/variable_methods.yaml`** — the Hybrid Map. Method per variable (`regex` | `sentence_transformer`), in configuration not code, so it is a reviewable research artefact rather than an implementation detail.
+   - **`graph.py`** — ingest → `asyncio.gather` fan-out → deterministic append-and-sort fan-in → route → score.
+   - **`router.py`** — the Critical/High/Advisory routing predicate (pure function of the detection set; unit-tested against synthetic hits).
+
+   **Acceptance:** all 36 registered nodes invocable in isolation against a fixture; the existing 11 rules produce *identical* detections before and after; two consecutive full-corpus runs byte-identical; per-node timings logged on every run.
+
+   **Do not skip the reducer's sort key.** 36 concurrent writers merge in completion order, which varies run to run; without `(utterance_id, var_id)` sorting, every diff looks like a regression. See §6.
+
 1. ~~**Fix the variable-count figures.**~~ **Done 2026-07-11.** `WP4.4 Activity guidelines FINAL.docx.md` confirmed as sole main reference; `SMCP_Dashboard_ActionPlan_and_FunctionMap.md`, `SMCP_Dashboard_MVP_Scope.md`, both `SMCP_Dashboard_Functions.html` and `SMCP_Learning_Module.html` copies (root/research/OUTPUTS), and code docstrings (`corpus_mapping.py`, `corpus_taxonomy_mapping.md`) all updated to reference 36. New `Variable_Coverage_Tracker.md` maps all 36 to rules/F1/MVP-dashboard status. `smcp_data/variables.py`'s disconnected 37-item MAYDAY/distress taxonomy flagged as known debt in its docstring, rebuild deferred (Franklin's call). `corpus_mapping.py`'s 39-item WP4.3 corpus codebook left at 39 — it's real Excel-derived data, not a stale figure, and is now clearly annotated as the precursor to WP4.4's 36.
 2. ~~**Decide on MVP rule expansion.**~~ **Done 2026-07-11.** V4.2 and V3.1 wired into `mvp/app.py`'s `MVP_RULE_IDS` — MVP is 5 rules, not 3. Getting to 6 would still need pulling in one of the parked/weak rules (V2.5 has the highest F1 of the excluded ones at 0.346, but precision is weak at 0.216) — still a judgment call, not a clear win, left undone.
 3. ~~**Decide on MVP "borrow from main" enhancements.**~~ **Done 2026-07-11.** All four shipped: CSV upload tab, the shared `split_speaker_label()` parser (now in `smcp_analysis/text_parsing.py`), the Violation Detail Table, and the Session Timeline chart.
 4. ~~**Decide on removing "Top Compliance Gaps"**~~ **Done 2026-07-11.** Removed from the main dashboard's "This Session" tab; heatmap now runs full width in its place.
-5. **Get the real corpus into this project folder and run the held-out eval harness on it.** `dashboard/eval_harness_holdout.py` is built and works (smoke-tested against the 397-turn `maritime_vhf_corpus.xlsx` that's actually in this folder — see `eval_results_holdout_SMOKETEST_397turns.csv`), but the full 2,238-turn `maritime_vhf_corpus_full.xlsx` that every other F1 number in this project comes from is NOT in this Cowork project folder right now. **This is now the top blocker for Article I's deliverable table.** Either point the script at wherever that file lives on Franklin's machine, or copy it into the project folder.
-6. Continue Increment 1 remaining engineering (per Two-Increment Plan, engine items 2–4 — none attempted yet): extend rules toward full structurally-detectable variable coverage, fix V1.2 properly (exchange-position context), add the SentenceTransformer semantic layer. Each is a multi-session undertaking in its own right; needs prioritizing with Franklin before starting, not a quick pass.
+5. **Refactor engine to Graph Nodes** (new, 2026-08-18). **Before expanding from 11 to 36 rules, the codebase must be restructured so that each rule is an independent graph node.** Today `smcp_analysis/checker.py` evaluates rules as a linear sequence inside one module; adding 25 more rules to that structure hardens a design that cannot meet the project's own stated requirements. Three reasons, in order of how hard they are to work around later:
+   - **Latency.** Sequential evaluation costs the sum of all rule runtimes; parallel node execution costs the slowest one. With a semantic layer in the mix that gap is close to an order of magnitude, and it is the difference between a compliance verdict that can inform a VTS intervention and one that arrives after it. This is now a stated architectural claim in the thesis proposal (§5) and both conference abstracts, so the code needs to be able to evidence it.
+   - **Measurability.** Article I needs per-variable precision/recall/F1. That is straightforward when each variable is an independently invocable callable against a fixture, and awkward when 36 rules are fused into one evaluator whose intermediate state is shared.
+   - **Cost of delay.** Refactoring 11 rules is a 3–4 day job. Refactoring 36 is roughly three times that, on top of having written 25 rules into a shape that then has to be undone.
+
+   Scope: decompose `checker.py` into 36 independent callables under `smcp_analysis/nodes/`, each reading `SessionState` and returning a partial update; add `state.py` (typed state + deterministic append-and-sort reducer on the detections channel), `registry.py` (variable ID → node), `graph.py` (ingest → fan-out → fan-in → route → score), and `router.py` (the Critical/High/Advisory routing predicate). Acceptance: the 11 existing rules produce *identical* detections before and after, and two consecutive full-corpus runs are byte-identical. Full spec in `SMCP_Dashboard_ActionPlan_and_FunctionMap.md` Phase 2 sub-task 2a; backlog row B9 in the Two-Increment Plan.
+
+   **Sequencing against the corpus blocker (now item 6):** independent of each other, doable in either order, but there is an argument for the refactor first — the acceptance test ("identical detections before and after") is far more convincing on the full 2,238-turn corpus, and the per-node timing logs are what the latency claim needs. If the corpus lands first, run the eval harness once on the pre-refactor engine and keep that output as the regression baseline.
+
+6. **Get the real corpus into this project folder and run the held-out eval harness on it.** `dashboard/eval_harness_holdout.py` is built and works (smoke-tested against the 397-turn `maritime_vhf_corpus.xlsx` that's actually in this folder — see `eval_results_holdout_SMOKETEST_397turns.csv`), but the full 2,238-turn `maritime_vhf_corpus_full.xlsx` that every other F1 number in this project comes from is NOT in this Cowork project folder right now. **This is now the top blocker for Article I's deliverable table.** Either point the script at wherever that file lives on Franklin's machine, or copy it into the project folder.
+7. Continue Increment 1 remaining engineering (per Two-Increment Plan, engine items 2–4 — none attempted yet): extend rules toward full structurally-detectable variable coverage, fix V1.2 properly (exchange-position context), add the SentenceTransformer semantic layer. Each is a multi-session undertaking in its own right; needs prioritizing with Franklin before starting, not a quick pass. **All three are now downstream of item 5** — after the refactor they are node registrations rather than edits to a shared evaluator.
+8. **Re-measure V2.7 and V4.2 on the full corpus** (new, 2026-07-27). Both were corrected this session and verified on the 397-turn subset only. Every other F1 in the project is a full-corpus figure, so until `eval_harness_real.py` is re-run against `maritime_vhf_corpus_full.xlsx` the two sets of numbers cannot be mixed. Update `mvp/app.py`'s `F1_PCT`, `SMCP_Dashboard_MVP_Scope.md`'s tier tables, and `Variable_Coverage_Tracker.md`'s tier list from that single run. **This folds into item 6 — same blocker, same command.**
+9. **Consider exchange-level analysis as the next real engineering item** (new, 2026-07-27). Now that the two mismapped rules are fixed, the biggest remaining structural gap is that the engine is per-turn only. Going per-exchange is what unblocks V1.2 *and* Over/Out (#3–4), read-back pairs (#23–24), and completeness (#36) — roughly 6 canonical variables from one change, versus one variable per additional regex. Worth weighing against item 7's semantic layer before starting either. Note that this is one of the few genuine *dependencies* between variables — exchange-level checks consume turn-level outputs — so under the graph architecture it is declared as an edge rather than concealed in call order, which is a cleaner place to put it than the current per-turn loop.
 
 ---
 
@@ -91,13 +340,81 @@ In rough priority order:
 - **Git lock files (`.git/index.lock` etc.) can't be `rm`'d directly** in this sandbox — the Cowork folder-protection layer blocks it. Fix: call `mcp__cowork__allow_cowork_file_delete` on the exact lock-file path first, then `rm -f` works.
 - **`git push` always fails in-sandbox** (`could not read Username for 'https://github.com'`) — no stored credentials. This is expected, not a bug. Normally: commit in-sandbox, then have Franklin run `git push` on his own machine with his PAT. **Caveat as of 2026-07-11:** only safe to commit in-sandbox for files that weren't edited in-place earlier in the same session (new files are fine, per the bullet above) — if in doubt, skip the in-sandbox commit and let Franklin do both the commit and the push locally.
 - Never request credentials/tokens from Franklin directly; never store raw operator identity anywhere — always pseudonymize before persistence.
+- **The graph refactor is unusually well-suited to this sandbox's file-staleness quirk — use that deliberately** (added 2026-08-18). Per the bullets above, files *edited in place* can show stale content to every bash-side reader for the rest of a session, while **brand-new files written via the Write tool are reliably visible to bash immediately**. The node-per-file layout means the refactor is almost entirely new-file creation (`smcp_analysis/state.py`, `registry.py`, `graph.py`, `router.py`, and one file per variable under `nodes/`), with `checker.py` reduced to a thin shim. Do it that way on purpose: write the new modules fresh rather than progressively gutting `checker.py` in place, and the work stays executable and testable in-sandbox throughout. Leave the final deletion of the old code paths in `checker.py` as a single edit at the very end of the session, after tests pass.
+- **Orchestration is `asyncio.gather`, and the engine is decoupled from Streamlit — which sidesteps the mount issues above** (added 2026-08-18, second pass). The 36 variable nodes are coordinated with `asyncio.gather` in `smcp_analysis/graph.py`. The important consequence for anyone working in this sandbox: **the graph engine runs as a standalone backend service, not inside the Streamlit process.** That decoupling was already required for testability (Phase 1 item 1), and it also means the bash-mount staleness documented above does not affect graph logic — the engine can be exercised with `python -m smcp_analysis.graph` or `pytest` against fixture transcripts, with no Streamlit import and no UI in the loop. Two practical notes: (1) if you drive the graph from Streamlit during development, wrap the entry point in `asyncio.run()` at the boundary rather than making UI callbacks async — Streamlit's execution model and a live event loop interact badly; (2) `asyncio.gather` gives concurrency, not parallelism, so it is the right tool for the embedding-batch and I/O-bound work but does **not** help CPU-bound regex across cores. If per-node timings show the regex nodes are the bottleneck rather than the semantic batch, move them to a `ProcessPoolExecutor` behind the same interface — the node contract does not change, only the executor does.
+- **Concurrent nodes make detection ordering non-deterministic unless the reducer sorts** (added 2026-08-18). When 36 nodes write to the same `detections` channel in parallel, merge order follows completion order, which varies run to run. The eval harness then reports diffs between two runs of identical code on identical input. The reducer must apply an explicit sort key — `(utterance_index, variable_id)` — before returning. Treat "two consecutive full-corpus runs are byte-identical" as a standing regression test, not a one-off check: any future node that writes to a shared channel without a deterministic reducer reintroduces this silently, and it will present as a rule-accuracy regression rather than an ordering artefact.
+- **`.docx` edits this session were made with `python-docx` in-sandbox, not the Write tool** (added 2026-08-18). That path worked cleanly and every file was verified by re-parsing it in a fresh process afterwards. Use the same approach next time — clone an existing paragraph's XML to preserve run formatting rather than adding bare runs, or the inserted text loses the Arial/size styling the rest of the document uses.
+- **⚠ No `.docx` in this project is under version control.** `.gitignore` line 51 is a blanket `*.docx`, so `git status` shows nothing when a Word document changes and `git checkout` cannot restore one. This was discovered while verifying this session's work. Practical consequences: (1) **there is no revert path for a bad docx edit** — always copy the file before modifying it; (2) the research documents in `research/` exist only on Franklin's disk and whatever is synced to OneDrive/Cowork, so they are not protected by the repo's history at all. Pre-edit copies of the four research documents and the Function Map HTML were preserved to **`research/_pre_graph_backup_2026-08-18/`** (`*.PRE-GRAPH.docx`) before this session's changes — note that folder is itself gitignored, so treat it as disposable-but-useful, not as a durable archive. `SMCP_Dashboard_Usability_and_Functionality.docx` was edited *after* the backup was taken and has no pre-edit copy; its changes were small and are itemised in §3b. **Worth deciding deliberately:** either drop the blanket `*.docx` ignore so the research documents get history, or set up a real backup for `research/`. Right now they have neither.
 
 ---
 
-## 7. Suggested first message for the new chat
+## 7. The two-article plan (added 2026-08-18)
+
+The thesis is **article-based**: an introductory synthesis chapter, two conference papers, and a concluding synthesis. Anyone picking up this project needs to know which article a given piece of work serves, because that determines whether it is on the critical path.
+
+> **Unconfirmed:** the article-based format itself is still flagged in the proposal as "to be confirmed with the TalTech programme coordinator and supervisor." This has been carried as an open item since v5 was written. It should be closed before October, because the whole build sequence is arranged around it.
+
+### The split — **rescoped 2026-08-18 (second pass)**
+
+| | **Article I** | **Article II** |
+|---|---|---|
+| **Answers** | RQ1 — **architectural feasibility** | RQ2 — risk stratification + operational validity |
+| **Subject** | The hybrid graph compliance analysis layer | The dashboard, its risk layer, and its escalation behaviour |
+| **Core deliverable** | **Coverage** (all 36 execute, well-formed output), **latency benchmarks** (parallel vs. forced-serial, distribution not just mean), **structured-output conformance**, **determinism**, **routing correctness** | SUS scores, thematic analysis of expert review, and case-by-case agreement between expert and system escalation judgements |
+| **Built by** | Increment 1 (graph engine, hybrid map, persistence) | Increment 2 (router, remediation DAG, dashboard, validation instrument, EU hosting) |
+| **Target venue** | IMLA 2027 or equivalent maritime technology venue | IMEC / IMLA 2027 |
+| **Blocking dependency** | The graph refactor (§5 item 0). **The full corpus is no longer blocking** — see below | The expert validation interface must exist *before* expert sessions are scheduled |
+| **Explicitly NOT claimed** | Precision, recall, or F1 against human-annotated ground truth | Statistical generalisation from a small purposive panel |
+
+### ⚠ The validation rescoping — read this before touching Article I
+
+**Decision taken 2026-08-18 (Franklin's call, on methodological grounds):** Article I no longer claims statistical detection accuracy. It claims *architectural feasibility*. Accuracy is reframed as **operational validity** and assessed by expert qualitative review (SUS + thematic analysis) in Article II.
+
+The argument, as written into Proposal v6 §4.5:
+
+1. No reference corpus annotated at the granularity of all 36 WP4.4 variables exists, and building one properly (multiple coders, IRR, adjudication across 36 categories) is a research programme in itself.
+2. Criterion validity against human annotation establishes agreement with *those coders*, which is only as strong as their own construct validity — and WP4.4 has documented internal ambiguity (the Theme 1 count, the Theme 5 labelling).
+3. For a decision-support instrument the operative question is whether practitioners judge the flagged gaps to be the gaps that matter, and whether the system escalates what a competent assessor would escalate. That is operational validity, and in a DBR frame expert evaluation of a designed artefact is an established validation approach rather than a fallback.
+
+**What this changes in practice:**
+
+- The full 2,238-turn corpus is **no longer a blocking dependency for Article I** (this was the top blocker for six weeks; it isn't any more).
+- `eval_harness_holdout.py` and the existing F1 figures are **not deleted**. They become internal engineering regression signal — they tell you when a rule change made things worse — and may appear in an Article I appendix as evidence of implementation soundness. They are not the basis of any thesis claim.
+- What *does* become blocking is per-node timing instrumentation and the determinism check, because those are now the headline results.
+
+**The residual risk, stated honestly.** A technically-minded examiner may ask "how do you know the detection is correct?" and the answer has to be crisp: *we don't claim criterion-related accuracy; we claim full coverage within a measured latency envelope, with well-formed reproducible output, and we establish operational validity by expert judgement.* Proposal v6 §8.2 states this limitation explicitly rather than leaving it to be discovered. **Confirm the framing with the supervisor in writing before October** — it is the single most consequential open item in this project, and it is cheap to confirm now and expensive to discover late. The documented fallback: add a reduced-scope accuracy study on a handful of high-frequency variables rather than all 36.
+
+### What graph engineering changed about this split
+
+The architecture is a **shared antecedent of both papers**, described once in the introductory synthesis chapter and referenced by each. Two conference papers each restating the same system design reads as padding, and reviewers notice. The clean division:
+
+- **Article I reports the nodes** — that all 36 execute in parallel, how long that takes, and that the output is structured, schema-conformant and reproducible.
+- **Article II reports the layer above them** — the conditional routing edge, tier assignment, IALA V-103 mapping, prerequisite-DAG remediation, and whether experts trust what the system escalates.
+
+This gives Article II a sharper claim than "we built a dashboard and ran a SUS." The routing edge is a falsifiable design decision — that a compliance system should *escalate* a Critical detection rather than average it — and the expert protocol tests it directly. Because the predicate is inspectable and every branch is recorded in `branch_trace`, expert disagreement is diagnostic (traceable to a specific variable and threshold) rather than merely negative.
+
+### Sequencing
+
+Article I must land before Article II can be written honestly, since Article II's risk layer consumes Article I's detections. Proposal v6 timeline: engine Oct 2026 → feasibility evaluation and Article I draft Nov–Dec 2026 → dashboard and expert validation Jan–Feb 2027 → Article II draft Mar 2027.
+
+Note also the near-term publication pressure visible in the concept note: the IMLA31 / IMEC36 full-paper deadline is **15 August 2026** with the conference in Le Havre 27–30 October 2026, and the DigiMar stakeholder presentation was scheduled for August 2026. Both dates sit *before* the proposal's own Article I drafting window, so the IMLA31 paper is effectively an early-stage report of work in progress rather than Article I in final form. Check with Franklin how those two tracks are meant to relate — it is the one place where the publication plan and the build timeline are not obviously consistent.
+
+---
+
+## 8. Suggested first message for the new chat
 
 > "Continuing the SMCP Dashboard project — read `HANDOVER.md` in the project folder for full context. Let's start with [pick one of the items in §5]."
 
-**Recommended pick right now:** §5 item 5 — get `maritime_vhf_corpus_full.xlsx` into the project folder (or tell the new chat where it lives on your machine) and run `dashboard/eval_harness_holdout.py` against it. That's the one remaining piece standing between where the project is today and Article I's actual deliverable table.
+**Recommended pick right now: §5 item 0 — the graph node abstraction and Hybrid Map.**
+
+It is unambiguously the critical path after the 2026-08-18 rescoping. Everything Article I now claims — 36-variable coverage, measured parallel latency, structured reproducible output — is a property of that refactor, and none of it can be evidenced by the current linear evaluator. It is also cheapest now, at 11 rules rather than 36.
+
+Order within item 0: `state.py` → `registry.py` → `nodes/` → `config/variable_methods.yaml` → `graph.py` → `router.py`.
+
+Two things that used to be top priority and no longer are: the full corpus (§5 item 6) stopped being a blocker when Article I stopped claiming F1 — still worth having for regression signal, no longer gating; and re-measuring V2.7 / V4.2 (§5 item 8) is now engineering hygiene rather than a publication dependency.
+
+**One non-code item that should happen this month regardless:** get the supervisor's written confirmation of the Article I rescoping (§7). It costs an email and it de-risks the whole thesis.
 
 Before starting a new coding pass, also do a quick `streamlit run mvp/app.py` (and `streamlit run dashboard/app.py`) smoke test locally — the 2026-07-11 second-pass changes (§3) were verified by careful manual read-through rather than an automated `py_compile`/run in-sandbox, because of the bash-mount staleness issue in §6. They should be correct, but a real local run is the first thing worth doing to confirm before building further on top.
+
+**Presentation track (§3d/§3e) is done and off the critical path** — the deck, animation, and two-tier speaker notes are all finalised and validated. Nothing there needs attention unless Franklin comes back from a rehearsal with feedback, or wants the stale `.docx` regenerated once Word is closed (§3e). Don't re-open that folder proactively — pick up §5 item 0 instead.

@@ -17,7 +17,8 @@ from docx.enum.text import WD_ALIGN_PARAGRAPH
 from docx.oxml.ns import qn
 from docx.oxml import OxmlElement
 
-from speaker_notes import NOTES
+from speaker_notes import DECK_NOTES as NOTES  # 2026-08-24: print the spoken
+                                              # script, not the old prompt notes
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 ROOT = os.path.dirname(HERE)
@@ -90,8 +91,10 @@ def main():
     p = doc.add_paragraph(); r = p.add_run("DigiMar Transnational Meeting  ·  16 slides  ·  12 minutes  ·  Franklin Nyairo")
     r.font.size = Pt(10.5); r.font.color.rgb = GREY
     p = doc.add_paragraph()
-    r = p.add_run("Each slide builds in steps — the heading first, then one content unit per click, "
-                  "with the key-point line last. The ▸ cues below are in click order. Click counts "
+    r = p.add_run("This is a spoken script: everything below is written to be read aloud as it "
+                  "stands. Bracketed timings and 'IF ASKED' headings are the only exceptions. "
+                  "Each slide builds in steps — the heading first, then one content unit per "
+                  "click. Click counts "
                   "and slide titles are read from the built deck, so this script cannot drift from "
                   "what is on screen.")
     r.font.size = Pt(9.5); r.italic = True; r.font.color.rgb = GREY

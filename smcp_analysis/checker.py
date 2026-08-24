@@ -582,6 +582,14 @@ def analyse_utterances(rows):
     all_violations = []
     theme_counts   = {r["theme"]: {"total": 0, "violations": 0} for r in RULES}
     utt_id         = 0
+    # 2026-08-24: check-level counters. `compliance_rate` below is all-or-nothing
+    # per utterance (a turn counts only if it drew zero flags), which collapses to
+    # 0.0 on any real transcript because V1.1 and V2.5 between them flag nearly
+    # every turn. That number cannot show improvement and is not discriminative,
+    # so we now also report the graded measure the heatmap was already using:
+    # how many individual rule-checks passed out of those that actually ran.
+    checks_run     = 0
+    checks_failed  = 0
 
     for row in rows:
         text = str(
@@ -604,10 +612,12 @@ def analyse_utterances(rows):
                 continue                            # applicability guard
 
             theme_counts[rule["theme"]]["total"] += 1
+            checks_run += 1
             compliant = rule["check"](text)
 
             if rule["check_is_positive"] and not compliant:
                 theme_counts[rule["theme"]]["violations"] += 1
+                checks_failed += 1
                 v = {
                     "utterance_id":  utt_id,
                     "variable_id":   rule["variable_id"],
@@ -643,6 +653,9 @@ def analyse_utterances(rows):
     advisory  = sum(1 for v in all_violations if v["risk"] == "Advisory")
     clean_utt = sum(1 for u in enriched if not u["violations"])
     compliance = round(clean_utt / total_utt * 100, 1) if total_utt else 0.0
+    checks_passed    = checks_run - checks_failed
+    check_compliance = (round(checks_passed / checks_run * 100, 1)
+                        if checks_run else 0.0)
 
     theme_scores = {}
     for theme, counts in theme_counts.items():
@@ -659,7 +672,24 @@ def analyse_utterances(rows):
         "ts_present":   ts_present,
         "ts_sorted":    ts_sorted,
         "kpi": {
+            # Graded headline: rule-checks passed / rule-checks actually run.
+            # This is the number that moves as an operator improves.
+            "check_compliance_rate": check_compliance,
+            "checks_run":            checks_run,
+            "checks_passed":         checks_passed,
+            "checks_failed":         checks_failed,
+
+            # Strict measure: turns that drew no flag at all. Kept because it is
+            # a legitimate (if severe) view, but no longer the headline.
+            "clean_turn_rate":      compliance,
+            "clean_utterances":     clean_utt,
+
+            # `compliance_rate` retains its original all-or-nothing meaning so
+            # sessions already stored in Supabase/SQLite stay comparable. Do not
+            # repoint this key at check_compliance_rate — history would silently
+            # change meaning mid-table.
             "compliance_rate":      compliance,
+
             "total_utterances":     total_utt,
             "total_violations":     len(all_violations),
             "critical_violations":  critical,

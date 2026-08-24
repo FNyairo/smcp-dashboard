@@ -249,12 +249,27 @@ def _build_session_data(result, meta, fname):
     }
 
     # ── KPI_SUMMARY ───────────────────────────────────────────────────────────
-    cr = raw_kpi["compliance_rate"]
+    # 2026-08-24: the headline is now the graded check-level rate. The old
+    # all-or-nothing figure is still shown, but as "Clean Turns" — labelled for
+    # what it actually measures instead of masquerading as overall compliance.
+    cr          = raw_kpi.get("check_compliance_rate", raw_kpi["compliance_rate"])
+    checks_run  = raw_kpi.get("checks_run", 0)
+    checks_pass = raw_kpi.get("checks_passed", 0)
+    clean_utt   = raw_kpi.get("clean_utterances", 0)
+    total_utt   = raw_kpi.get("total_utterances", 0)
     domains_hit = len({v["domain"] for v in raw_viols})
     KPI_SUMMARY = {
         "compliance_rate":     cr,
-        "compliance_delta":    "Uploaded session",
+        "compliance_delta":    (f"{checks_pass} of {checks_run} checks passed"
+                                if checks_run else "Uploaded session"),
         "compliance_dir":      "up" if cr >= 80 else "down",
+        "clean_turns":         f"{clean_utt} / {total_utt}",
+        "clean_turns_delta":   "turns with no deviation",
+        "clean_turns_dir":     "up" if clean_utt == total_utt else "down",
+        "clean_turn_rate":     raw_kpi.get("clean_turn_rate",
+                                            raw_kpi["compliance_rate"]),
+        "checks_run":          checks_run,
+        "checks_passed":       checks_pass,
         "critical_violations": raw_kpi["critical_violations"],
         "critical_delta":      f"{raw_kpi['critical_violations']} found",
         "critical_dir":        "neutral" if raw_kpi["critical_violations"] == 0 else "down",
@@ -927,6 +942,10 @@ def _render_session_report_this_session():
                  f"{k['compliance_rate']}%",
                  f"&#9650; {k['compliance_delta']}",
                  k["compliance_dir"], "accent"),
+        kpi_card("✅", "Clean Turns",
+                 k.get("clean_turns", "—"),
+                 k.get("clean_turns_delta", "turns with no deviation"),
+                 k.get("clean_turns_dir", "down"), "navy"),
         kpi_card("🚨", "Critical Violations",
                  str(k["critical_violations"]),
                  k["critical_delta"], k["critical_dir"], "critical"),
@@ -958,6 +977,9 @@ def _render_session_report_this_session():
             "excerpt": utt["text"][:60] + ("…" if len(utt["text"]) > 60 else ""),
         })
     df_tl = pd.DataFrame(timeline_rows)
+    # Chronological category order for the x-axis, deduped but order-preserving
+    # (see the xaxis comment below for why this is needed).
+    _tl_order = list(dict.fromkeys(r["time"] for r in timeline_rows))
     fig_tl = go.Figure()
     for risk_tier, color in _risk_color.items():
         sub_tl = df_tl[df_tl["risk"] == risk_tier]
@@ -986,8 +1008,19 @@ def _render_session_report_this_session():
         font=dict(color="#e8edf5", family="Hedvig Letters Sans"),
         height=220,
         margin=dict(l=10, r=10, t=10, b=10),
+        # 2026-08-24 BUG FIX: the x values are timestamp STRINGS, so plotly
+        # treats the axis as categorical and builds category order from the
+        # order values are first seen — and because traces are added grouped by
+        # risk tier (Critical, then High, then Advisory, then OK), a turn whose
+        # top violation was High landed after every Critical turn regardless of
+        # when it actually occurred. On EX003.txt that put 00:00:02 to the right
+        # of 00:00:06. Pinning categoryarray to the real utterance order fixes
+        # it; UTTERANCES is already chronological because analyse_utterances()
+        # sorts by timestamp whenever every timestamp parses.
         xaxis=dict(showgrid=False, color="#4a6480",
-                   title="", tickfont=dict(size=10)),
+                   title="", tickfont=dict(size=10),
+                   type="category", categoryorder="array",
+                   categoryarray=_tl_order),
         yaxis=dict(showgrid=False, color="#4a6480",
                    title="", tickfont=dict(size=11)),
         legend=dict(orientation="h", y=-0.25, font=dict(size=10),

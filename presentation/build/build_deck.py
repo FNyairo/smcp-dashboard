@@ -94,19 +94,22 @@ def newslide(head, sub=None, hsize=24):
 def foot(s,t): tb(s,0.68,6.46,11.9,0.26,t,size=8.5,color=MUTE,italic=True)
 
 def key(s, point, source=None):
-    """Bottom strip: the one line the audience should leave with, taken from the
-    speaker notes, with any source/caveat kept beneath it. Animates in last."""
-    box=s.shapes.add_textbox(In(0.68),In(6.36),In(11.9),In(0.42)); tf=box.text_frame
+    """Bottom strip: the audience-facing citation or caveat only.
+
+    2026-08-24: `point` is still accepted so every call site reads unchanged,
+    but it is deliberately NOT rendered any more. Those lines were speaker cues
+    — "Thank the funder, then move to questions", "Answer the data-protection
+    question before the room has to ask it" — and they were being projected to
+    the audience. They now live in DECK_NOTES as spoken script. Only `source`,
+    which is a genuine reference or caveat meant to be read, is drawn here.
+    """
+    if not source:
+        return None
+    box=s.shapes.add_textbox(In(0.68),In(6.46),In(11.9),In(0.26)); tf=box.text_frame
     tf.word_wrap=True; tf.margin_left=tf.margin_right=tf.margin_top=tf.margin_bottom=0
-    p=tf.paragraphs[0]; p.space_after=Pt(1)
-    r0=p.add_run(); r0.text="▸  "
-    r0.font.size=Pt(9); r0.font.bold=True; r0.font.color.rgb=RED; r0.font.name=F
-    r1=p.add_run(); r1.text=point
-    r1.font.size=Pt(9); r1.font.bold=True; r1.font.color.rgb=INK; r1.font.name=F
-    if source:
-        p2=tf.add_paragraph(); p2.space_after=Pt(0)
-        r2=p2.add_run(); r2.text=source
-        r2.font.size=Pt(7.5); r2.font.italic=True; r2.font.color.rgb=MUTE; r2.font.name=F
+    p=tf.paragraphs[0]; p.space_after=Pt(0)
+    r=p.add_run(); r.text=source
+    r.font.size=Pt(7.5); r.font.italic=True; r.font.color.rgb=MUTE; r.font.name=F
     return box
 def imgh(n,w):
     iw,ih=PILImage.open(os.path.join(IMG,n)).size; return w*ih/iw
@@ -214,6 +217,10 @@ card(s,9.74,3.34,2.80,0.92,fc=C("F1FBF5"),ec=OK,lw=1.4)
 tb(s,9.94,3.46,1.90,0.3,"TOTAL",size=10,color=GRN,bold=True)
 tb(s,9.94,3.96,1.90,0.24,"canonical",size=8.5,color=MUTE)
 tb(s,11.08,3.30,0.58,0.44,"36",size=19,color=GRN,bold=True,align=PP_ALIGN.RIGHT)
+# Coverage marker — states the real number here rather than letting the room
+# assume all 36 are detected until slide 13 corrects it seven minutes later.
+tb(s,6.72,4.27,5.83,0.22,"18 of the 36 have automatic detection today — slide 13 details which, and why.",
+   size=8.5,color=ORG,bold=True,align=PP_ALIGN.RIGHT)
 tb(s,0.68,4.52,5.6,0.3,"Two properties matter for the method",size=12,color=INK,bold=True)
 for i,(h,b) in enumerate([("Independent","no aspect is a precondition for another —\nthe matrix asserts no ordering"),
                           ("Heterogeneous","some are decidable from surface form,\nothers require meaning")]):
@@ -278,8 +285,8 @@ key(s,"This is the real detection engine, not a mock — and it is scope-frozen 
 # ═════════════ 10 DEMO 3 ═════════════
 s=newslide("Detection, scored and tiered")
 img(s,"05_results.png",0.68,2.24,7.35)
-for i,(h,b,c_) in enumerate([("11 deviations","6 critical · 3 high · 2 advisory,\non a 7-turn exchange",CRIT),
-                             ("Confidence is real","each bar shows that rule's measured F1\non the 2,238-turn annotated corpus",INK),
+for i,(h,b,c_) in enumerate([("9 deviations","6 critical · 1 high · 2 advisory,\non a 7-turn exchange",CRIT),
+                             ("Two metrics, not one","69% of individual checks passed —\nbut 1 turn of 7 was completely clean",INK),
                              ("Weak rules shown","22.6% and 26.4% are displayed, not hidden —\nthe UI does not flatter the engine",GRN)]):
     y=2.30+i*1.24
     card(s,8.46,y,4.09,1.08)
@@ -287,7 +294,7 @@ for i,(h,b,c_) in enumerate([("11 deviations","6 critical · 3 high · 2 advisor
     tb(s,8.74,y+0.46,3.6,0.55,b,size=9.5,color=GREY,line=1.22)
 tb(s,8.46,6.10,4.09,0.4,"Honest instrumentation is a design position, not a limitation.",size=10,color=INK,italic=True,line=1.2)
 key(s,"The 14% is a deliberately bad transcript — and the weak rules are left on show.",
-      "Live output from the demonstration transcript — 14.3% compliance across 7 utterances.")
+      "Live output on EX003 — 69% of checks passed (20 of 29 in MVP scope); 1 of 7 turns fully clean.")
 
 # ═════════════ 11 DEMO 4 ═════════════
 s=newslide("Every flag is traceable to an utterance and an SMCP template")
@@ -322,11 +329,11 @@ for i,t in enumerate(["The full path runs end to end — auth, consent, ingest, 
     tb(s,1.24,y-0.01,4.95,0.55,t,size=10,color=INK,line=1.22)
 card(s,6.72,2.24,5.83,3.62,ec=HIGH,lw=1.5)
 tb(s,7.02,2.44,5.2,0.28,"NOT YET — AND SAID PLAINLY",size=9.5,color=ORG,bold=True)
-for i,t in enumerate(["5 of 36 variables in the MVP's frozen scope; 11 rules implemented in the engine",
-                      "Detection is still sequential — the graph refactor is specified, not built",
-                      "Per-turn analysis over-flags identification; exchange-level work fixes ~6 variables at once",
-                      "Audio path specified with Whisper but not yet wired — transcripts run today",
-                      "No expert validation study yet — that is Article II"]):
+for i,t in enumerate(["18 of 36 aspects have a rule; the demo runs the 5 in frozen MVP scope",
+                      "Of the 18 with no rule: 8 need exchange-level or audio input the engine cannot yet take",
+                      "4 need semantic understanding — the planned embedding layer, not a regex",
+                      "6 are lexical and simply unbuilt — no blocker, just not written yet",
+                      "Detection still sequential; graph refactor specified. No expert validation — Article II"]):
     y=2.86+i*0.60
     dot(s,7.02,y+0.055,0.13,HIGH)
     tb(s,7.28,y-0.01,4.95,0.55,t,size=10,color=INK,line=1.22)

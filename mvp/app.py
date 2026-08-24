@@ -377,7 +377,24 @@ def _analyze_rows(rows: list[dict]) -> dict | None:
 
     total = len(mvp_utterances)
     clean = sum(1 for u in mvp_utterances if not u["violations"])
-    compliance_rate = round((clean / total) * 100, 1) if total else 0.0
+    clean_turn_rate = round((clean / total) * 100, 1) if total else 0.0
+
+    # 2026-08-24: match the main dashboard — headline is the graded check-level
+    # rate, not the all-or-nothing per-turn one. The engine reports checks over
+    # all 11 rules, so rescale to the MVP's frozen 5-rule scope: only rules in
+    # MVP_RULE_IDS that actually ran count toward the denominator here.
+    mvp_checks_run = 0
+    for u in engine_result["utterances"]:
+        for rule in RULES:
+            if rule["variable_id"] not in MVP_RULE_IDS:
+                continue
+            if "only_if" in rule and not rule["only_if"](u["text"]):
+                continue
+            mvp_checks_run += 1
+    mvp_checks_failed = len(all_violations)
+    mvp_checks_passed = mvp_checks_run - mvp_checks_failed
+    compliance_rate = (round(mvp_checks_passed / mvp_checks_run * 100, 1)
+                       if mvp_checks_run else 0.0)
 
     counts = {rid: 0 for rid in MVP_RULE_IDS}
     for v in all_violations:
@@ -388,7 +405,12 @@ def _analyze_rows(rows: list[dict]) -> dict | None:
         "violations": all_violations,
         "counts": counts,
         "total_utterances": total,
-        "compliance_rate": compliance_rate,
+        "compliance_rate": compliance_rate,      # graded — the headline
+        "clean_turn_rate": clean_turn_rate,      # strict — turns with no flag
+        "clean_utterances": clean,
+        "checks_run": mvp_checks_run,
+        "checks_passed": mvp_checks_passed,
+        "checks_failed": mvp_checks_failed,
     }
 
 

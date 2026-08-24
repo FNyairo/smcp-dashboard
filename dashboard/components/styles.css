@@ -129,7 +129,11 @@ button[kind="header"][aria-label*="Sidebar"] { display: none !important; }
 /* ── KPI cards ── */
 .kpi-grid {
     display: grid;
-    grid-template-columns: repeat(5, 1fr);
+    /* 2026-08-24: was repeat(5, 1fr). A sixth card (Clean Turns) was added when
+       the headline moved to check-level compliance, so the track count is now
+       fluid rather than pinned to five — otherwise the extra card wrapped onto
+       a row of its own. */
+    grid-template-columns: repeat(auto-fit, minmax(170px, 1fr));
     gap: 16px;
     margin-bottom: 28px;
 }

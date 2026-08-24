@@ -65,6 +65,21 @@ def _now_iso() -> str:
     return datetime.now(timezone.utc).isoformat()
 
 
+def _maybe_json(value, default):
+    """Normalise a JSON column that may arrive already-parsed.
+
+    SQLite stores these as TEXT (so they come back as strings and need
+    decoding); Supabase stores them as jsonb and PostgREST decodes them for us.
+    Any read path shared by both backends must tolerate either shape — calling
+    json.loads() on a dict raises TypeError. Returns ``default`` for NULL/empty.
+    """
+    if value is None or value == "":
+        return default
+    if isinstance(value, (str, bytes, bytearray)):
+        return json.loads(value)
+    return value
+
+
 def pseudonymize_operator_id(raw_id: str, *, salt: str = "") -> str:
     """One-way pseudonymize an operator-entered identifier before it is
     ever written to storage (Increment 1, step 7 — GDPR anonymization).
@@ -375,9 +390,18 @@ class SessionStore:
         if row is None:
             return None
         d = dict(row)
-        d["violation_counts"] = json.loads(d.get("violation_counts") or "{}")
-        if d.get("violations") and isinstance(d["violations"], str):
-            d["violations"] = json.loads(d["violations"])
+        # 2026-08-25 BUG FIX: this method serves BOTH backends, and they hand
+        # back JSON columns in different shapes. SQLite stores them as TEXT, so
+        # they arrive as strings needing json.loads(); Supabase stores them as
+        # jsonb and PostgREST has already parsed them into dicts/lists. The old
+        # line called json.loads() unconditionally, which was fine while the
+        # project ran on SQLite but raised
+        #     TypeError: the JSON object must be str, bytes or bytearray, not dict
+        # the moment Supabase was configured — crashing every "Load" from the
+        # session history. `violations` and `payload` below already had the
+        # isinstance guard; `violation_counts` was simply missed.
+        d["violation_counts"] = _maybe_json(d.get("violation_counts"), {})
+        d["violations"]       = _maybe_json(d.get("violations"), [])
         if d.get("payload") and isinstance(d["payload"], str):
             d["payload"] = json.loads(d["payload"])
         return d

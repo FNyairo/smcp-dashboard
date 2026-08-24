@@ -937,11 +937,24 @@ def _render_session_report_this_session():
             {SESSION_META['date']}
         </div></div>""")
 
+    # 2026-08-24: sessions saved BEFORE the check-level metric existed have no
+    # checks_run in their stored payload, and their `compliance_rate` still holds
+    # the old all-or-nothing value. Loading one from history would otherwise show
+    # that 0-ish number under the heading "Compliance Rate" — exactly the silent
+    # misreading the new metric was introduced to stop. Detect and label it.
+    _is_legacy = not k.get("checks_run")
+    if _is_legacy:
+        _headline_val   = f"{k['compliance_rate']}%"
+        _headline_delta = "legacy session — clean-turn metric; re-analyse for check-level %"
+        _headline_dir   = "down"
+    else:
+        _headline_val   = f"{k['compliance_rate']}%"
+        _headline_delta = f"&#9650; {k['compliance_delta']}"
+        _headline_dir   = k["compliance_dir"]
+
     kpis = "".join([
-        kpi_card("🎯", "Compliance Rate",
-                 f"{k['compliance_rate']}%",
-                 f"&#9650; {k['compliance_delta']}",
-                 k["compliance_dir"], "accent"),
+        kpi_card("🎯", "Clean Turns %" if _is_legacy else "Compliance Rate",
+                 _headline_val, _headline_delta, _headline_dir, "accent"),
         kpi_card("✅", "Clean Turns",
                  k.get("clean_turns", "—"),
                  k.get("clean_turns_delta", "turns with no deviation"),

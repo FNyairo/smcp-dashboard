@@ -937,24 +937,11 @@ def _render_session_report_this_session():
             {SESSION_META['date']}
         </div></div>""")
 
-    # 2026-08-24: sessions saved BEFORE the check-level metric existed have no
-    # checks_run in their stored payload, and their `compliance_rate` still holds
-    # the old all-or-nothing value. Loading one from history would otherwise show
-    # that 0-ish number under the heading "Compliance Rate" — exactly the silent
-    # misreading the new metric was introduced to stop. Detect and label it.
-    _is_legacy = not k.get("checks_run")
-    if _is_legacy:
-        _headline_val   = f"{k['compliance_rate']}%"
-        _headline_delta = "legacy session — clean-turn metric; re-analyse for check-level %"
-        _headline_dir   = "down"
-    else:
-        _headline_val   = f"{k['compliance_rate']}%"
-        _headline_delta = f"&#9650; {k['compliance_delta']}"
-        _headline_dir   = k["compliance_dir"]
-
     kpis = "".join([
-        kpi_card("🎯", "Clean Turns %" if _is_legacy else "Compliance Rate",
-                 _headline_val, _headline_delta, _headline_dir, "accent"),
+        kpi_card("🎯", "Compliance Rate",
+                 f"{k['compliance_rate']}%",
+                 f"&#9650; {k['compliance_delta']}",
+                 k["compliance_dir"], "accent"),
         kpi_card("✅", "Clean Turns",
                  k.get("clean_turns", "—"),
                  k.get("clean_turns_delta", "turns with no deviation"),
@@ -2295,7 +2282,23 @@ def page_upload_session():
                         "ts_present":  any(r["ts_present"] for r in theme_results.values()),
                         "ts_sorted":   any(r["ts_sorted"]  for r in theme_results.values()),
                         "theme_results": theme_results,
+                        # 2026-08-24: this multi-sheet branch builds its own KPI
+                        # dict rather than using the engine's, so it has to carry
+                        # the check-level fields too — otherwise a multi-sheet
+                        # Excel upload silently falls back to the old
+                        # all-or-nothing number while .txt uploads show the new
+                        # one. Roll the per-sheet counts up.
                         "kpi": {
+                            "check_compliance_rate": (
+                                round((sum(r["kpi"]["checks_run"] for r in theme_results.values())
+                                       - sum(r["kpi"]["checks_failed"] for r in theme_results.values()))
+                                      / sum(r["kpi"]["checks_run"] for r in theme_results.values()) * 100, 1)
+                                if sum(r["kpi"]["checks_run"] for r in theme_results.values()) else 0.0),
+                            "checks_run":    sum(r["kpi"]["checks_run"]    for r in theme_results.values()),
+                            "checks_passed": sum(r["kpi"]["checks_passed"] for r in theme_results.values()),
+                            "checks_failed": sum(r["kpi"]["checks_failed"] for r in theme_results.values()),
+                            "clean_turn_rate":  round(clean_u / total_u * 100, 1) if total_u else 0,
+                            "clean_utterances": clean_u,
                             "compliance_rate":     round(clean_u / total_u * 100, 1) if total_u else 0,
                             "total_utterances":    total_u,
                             "total_violations":    len(all_viols),

@@ -945,14 +945,19 @@ def _render_session_report_this_session():
     # (Confirmed in real use 2026-08-25: a session loaded from the previous day's
     # history hit this branch and correctly announced itself instead of quietly
     # reporting 0.0% as though it were the graded rate.)
+    # NB: on a legacy session this card must NOT fall back to showing the
+    # clean-turn figure — the next card already shows exactly that, and two
+    # cards restating one number in different units is its own kind of
+    # misleading. The check-level rate genuinely does not exist for these
+    # sessions, so say so and show no number at all.
     _is_legacy = not k.get("checks_run")
 
     kpis = "".join([
-        kpi_card("🎯", "Clean Turns %" if _is_legacy else "Compliance Rate",
-                 f"{k['compliance_rate']}%",
-                 ("legacy session — clean-turn metric; re-analyse for check-level %"
+        kpi_card("🎯", "Compliance Rate",
+                 "—" if _is_legacy else f"{k['compliance_rate']}%",
+                 ("not recorded for this session — re-analyse to compute"
                   if _is_legacy else f"&#9650; {k['compliance_delta']}"),
-                 "down" if _is_legacy else k["compliance_dir"], "accent"),
+                 "neutral" if _is_legacy else k["compliance_dir"], "accent"),
         kpi_card("✅", "Clean Turns",
                  k.get("clean_turns", "—"),
                  k.get("clean_turns_delta", "turns with no deviation"),

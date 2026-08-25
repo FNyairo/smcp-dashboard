@@ -407,8 +407,8 @@ CUT SECOND if short: mention persistence, skip the walkthrough.""",
 OPEN  "Let me be precise about what this does and does not establish."
 
 ▸ Demonstrated  The full path runs end to end. Variable-level assessment from
-                authentic transcriptions rather than intent classification. Risk
-                tiering anchored to IALA V-103. Sessions persist. Detection
+                authentic transcriptions rather than intent classification. Every
+                detection carries a risk tier. Sessions persist. Detection
                 confidence reported transparently, weak rules included.
 ▸ Not yet       Eighteen of the thirty-six aspects have a rule today; the demo
                 runs the five in frozen MVP scope. Of the eighteen without one:
@@ -878,10 +878,10 @@ Let me be precise about what this does and does not establish.
 
 Demonstrated. The full path runs end to end — authentication, consent, ingest,
 real detection, persistence, recommendations. Variable-level assessment from
-authentic transcriptions, not intent classification. Risk tiering anchored to
-IALA V-103 competency domains. Sessions persist, so longitudinal analytics become
-possible. And detection confidence is reported transparently, weak rules
-included.
+authentic transcriptions, not intent classification. Every detection carries a
+risk tier — critical, high or advisory. Sessions persist, so longitudinal
+analytics become possible. And detection confidence is reported transparently,
+weak rules included.
 
 Not yet, and I will say it plainly. Eighteen of the thirty-six aspects have a
 rule today; the demo runs the five in frozen MVP scope.
@@ -891,6 +891,11 @@ need exchange-level context, and two need audio. Four need genuine semantic
 understanding; that is the planned embedding layer, not a regex. And six are
 lexical and simply unwritten — no technical blocker at all, nobody has written
 them yet.
+
+One more limitation worth naming: the IALA domain shown against each finding is
+a fixed label written into the rule, not something read from the exchange. So it
+tells you which rule fired, not what operational situation the vessel was in.
+Reading domain from the exchange itself is design work still ahead.
 
 Detection is also still sequential — the graph refactor is specified, not built.
 And there is no expert validation study yet; that is Article Two.

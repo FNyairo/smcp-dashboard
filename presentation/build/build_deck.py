@@ -321,7 +321,7 @@ card(s,0.68,2.24,5.83,3.62,ec=OK,lw=1.5)
 tb(s,0.98,2.44,5.2,0.28,"DEMONSTRATED",size=9.5,color=GRN,bold=True)
 for i,t in enumerate(["The full path runs end to end — auth, consent, ingest, real detection, persistence, recommendations",
                       "Variable-level assessment from authentic transcriptions, not intent classification",
-                      "Risk tiering anchored to IALA V-103 competency domains",
+                      "Every detection carries a risk tier — critical, high or advisory",
                       "Sessions persist, so longitudinal analytics become possible",
                       "Detection confidence reported transparently, including weak rules"]):
     y=2.86+i*0.60
@@ -331,9 +331,9 @@ card(s,6.72,2.24,5.83,3.62,ec=HIGH,lw=1.5)
 tb(s,7.02,2.44,5.2,0.28,"NOT YET — AND SAID PLAINLY",size=9.5,color=ORG,bold=True)
 for i,t in enumerate(["18 of 36 aspects have a rule; the demo runs the 5 in frozen MVP scope",
                       "Of the 18 with no rule: 8 need exchange-level or audio input the engine cannot yet take",
-                      "4 need semantic understanding — the planned embedding layer, not a regex",
-                      "6 are lexical and simply unbuilt — no blocker, just not written yet",
-                      "Detection still sequential; graph refactor specified. No expert validation — Article II"]):
+                      "4 need semantic understanding — the embedding layer; 6 are lexical and unwritten",
+                      "IALA domain is a fixed label on each rule, not yet read from the exchange",
+                      "Sequential detection; graph refactor specified. No expert validation — Article II"]):
     y=2.86+i*0.60
     dot(s,7.02,y+0.055,0.13,HIGH)
     tb(s,7.28,y-0.01,4.95,0.55,t,size=10,color=INK,line=1.22)

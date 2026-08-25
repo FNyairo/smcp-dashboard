@@ -2282,9 +2282,19 @@ def page_upload_session():
                                      value=session_meta_raw.get("vessel_name", ""))
         session_date = st.date_input("Session Date")
     with col2:
-        scenario = st.selectbox("Scenario Type", [
-            "Port Approach", "Traffic Organisation", "SAR Operations",
-            "Pilotage", "Emergency Response", "General VHF Practice"])
+        # Aligned 2026-08-25 to the five thematic areas in scenarios/. The old
+        # six (Port Approach / Traffic Organisation / SAR Operations /
+        # Pilotage / Emergency Response / General VHF Practice) did not include
+        # Ice Navigation or Port Movements at all, so sessions from those areas
+        # had to be mislabelled "General VHF Practice" and could not be
+        # filtered. Defined once in smcp_data/scenario_areas.py, keyed by the
+        # scenarios/ directory names, so the two cannot drift apart.
+        #
+        # Sessions stored before this date carry labels from the old list. The
+        # tag is free-form inside the payload jsonb and is only ever displayed,
+        # never looked up, so those sessions still render unchanged.
+        from smcp_data.scenario_areas import SCENARIO_AREA_LABELS
+        scenario = st.selectbox("Scenario Type", SCENARIO_AREA_LABELS)
         language = st.selectbox("Language", [
             "English", "Finnish", "Estonian", "Swedish", "Other"])
         training_phase = st.selectbox("Training Phase", [
@@ -2311,6 +2321,35 @@ def page_upload_session():
     )
     score_speakers = {"VTS"} if vts_only else None
 
+    # ── V1.1 identification standard ──────────────────────────────────────────
+    # Two defensible readings; see IDENTIFICATION_STANDARDS in
+    # smcp_analysis/checker.py for the gold-corpus evidence behind each.
+    # "corpus" is the default because V1.1's published F1 of 0.998 was measured
+    # under it — switching the default would leave every stored compliance_rate
+    # and every eval number describing a rule that is no longer running.
+    id_standard = st.radio(
+        "Identification standard (V1.1)",
+        options=["corpus", "procedural"],
+        format_func=lambda s: {
+            "corpus":     "Corpus coding standard — THIS IS required on every turn (default)",
+            "procedural": "SMCP calling format — identification on the opening call and reply only",
+        }[s],
+        index=0,
+        key="upload_id_standard",
+        help="The annotated corpus codes a missing THIS IS as a violation on every "
+             "turn, continuations included, and V1.1's 0.998 F1 was measured that "
+             "way. The procedural reading treats THIS IS as the calling format for "
+             "establishing contact and accepts addressee + calling station instead. "
+             "Results from the two are not comparable — the standard used is "
+             "recorded with the session.",
+    )
+    if id_standard != "corpus":
+        html('<div style="margin:4px 36px 12px;padding:10px 14px;border-radius:8px;'
+             'background:rgba(38,167,223,0.08);border:1px solid rgba(38,167,223,0.35);'
+             'color:#26a7df;font-size:0.82rem;">&#9432; Non-default standard. '
+             'V1.1 results will not be comparable with sessions scored under the '
+             'corpus standard, or with the published precision/recall figures.</div>')
+
     st.markdown("<div style='margin-bottom:14px;'></div>", unsafe_allow_html=True)
     run_analysis = st.button("&#128269;  Analyse Session", key="upload_submit")
 
@@ -2322,7 +2361,8 @@ def page_upload_session():
         else:
             with st.spinner("Analysing session against SMCP variables…"):
                 if sheets and len(sheets) > 1:
-                    theme_results = {t: analyse_utterances(rs, score_speakers=score_speakers)
+                    theme_results = {t: analyse_utterances(rs, score_speakers=score_speakers,
+                                                           identification_standard=id_standard)
                                      for t, rs in sheets.items()}
                     all_utts  = [u for r in theme_results.values() for u in r["utterances"]]
                     all_viols = [v for r in theme_results.values() for v in r["violations"]]
@@ -2339,6 +2379,7 @@ def page_upload_session():
                         "ts_present":  any(r["ts_present"] for r in theme_results.values()),
                         "ts_sorted":   any(r["ts_sorted"]  for r in theme_results.values()),
                         "theme_results": theme_results,
+                        "identification_standard": id_standard,
                         "speaker_filter": {
                             "active":  bool(score_speakers),
                             "roles":   list(score_speakers or []),
@@ -2375,7 +2416,8 @@ def page_upload_session():
                         },
                     }
                 else:
-                    result = analyse_utterances(rows, score_speakers=score_speakers)
+                    result = analyse_utterances(rows, score_speakers=score_speakers,
+                                                identification_standard=id_standard)
                     result["theme_results"] = None
 
             # A filter that matched nothing means the upload has no usable
@@ -2415,6 +2457,12 @@ def page_upload_session():
                 "vts_centre":   vts_centre.strip(),
                 "session_date": session_date,
                 "scenario":     scenario,
+                # Recorded per session so a stored result is always traceable to
+                # the standard that produced it. Sessions predating 2026-08-25
+                # have no such key — read with .get(..., "corpus"), which is what
+                # they were in fact scored under.
+                "identification_standard": id_standard,
+                "vts_only_scoring":        bool(score_speakers),
                 "language":     language,
                 "training_phase": training_phase,
             }

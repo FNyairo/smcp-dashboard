@@ -87,7 +87,11 @@ _BARE_IDENTIFIER = re.compile(r'^[A-Z]{2,}(/[A-Z]{2,})?\.?$')
 
 
 def _has_identification(text):
-    """V1.1 — Message must open with vessel/station identification."""
+    """V1.1 — Message must open with vessel/station identification.
+
+    This is the CORPUS standard (the default). See IDENTIFICATION_STANDARDS
+    below for why a second, procedural standard exists alongside it.
+    """
     t = text.strip()
     if _BARE_IDENTIFIER.match(t):
         return True                         # anonymised single-token station ID (e.g. "VTS", "PILOT")
@@ -95,6 +99,107 @@ def _has_identification(text):
         bool(re.search(r'\bTHIS IS\b|\bMAYDAY\b|\bPAN PAN\b|\bSECURITE\b', t, re.I))
         or bool(re.match(r'^[A-Z]{2,}\s', t))
     )
+
+
+# ═════════════════════════════════════════════════════════════════════════════
+# IDENTIFICATION_STANDARDS — V1.1 has two defensible readings
+# ═════════════════════════════════════════════════════════════════════════════
+#
+# 2026-08-25. Running V1.1 over the 105-scenario practice corpus — the first
+# REAL-NAME transcripts it had seen — flagged 358 of 649 turns (55%). 82% of
+# those named a station or vessel outright ("Motor vessel Viking, Jersey VTS.
+# Position is ...") and 95% were continuation turns. That looks like
+# over-flagging, and by general SMCP procedure it is: "[station called] THIS IS
+# [station calling]" is the CALLING format, governing the initial call and the
+# answering turn that establishes contact, not every subsequent over.
+#
+# But the project's own annotated corpus disagrees, and it does so
+# deliberately. Measured over its 397 turns:
+#
+#   * 0 of 397 turns contain "this is" — not one, anywhere
+#   * 294 coded as V1.1 violations; 103 coded compliant, and ALL 103 of those
+#     are bare anonymised placeholder tokens ("VTS")
+#   * the gold rule reduces exactly to: bare placeholder OR contains "this is"
+#   * the coders applied it to continuation turns throughout — and the schema
+#     offers an "n/a" value (which gold_loader skips as not-applicable) that
+#     they did NOT use on those turns, setting Expected=1 / Observed=0 instead
+#
+# So the human coders required the proword on every coded turn as a judgement,
+# not an oversight. Relaxing V1.1 to the procedural reading scores, on gold:
+#
+#   corpus standard (default)          P 1.000  R 0.997  F1 0.998
+#   procedural: broadened pattern      P 1.000  R 0.333  F1 0.500
+#   procedural: pattern + position     P 0.000  R 0.000  F1 0.000
+#
+# Both readings are defensible; which one governs is a WP4.4 question, not a
+# code question. So neither is hardcoded. "corpus" stays the default so the
+# published F1 keeps describing the shipped behaviour, and "procedural" is
+# available for anyone assessing against SMCP procedure directly.
+#
+# CAVEAT worth carrying: that 0.998 is close to degenerate. Because no turn in
+# the corpus contains "this is", the rule collapses to "is this a bare
+# placeholder token?" — accurate to the coding standard, but not evidence of a
+# discriminating rule. The corpus also cannot fully separate "coders require
+# the proword everywhere" from "no operator ever used it, so the coders never
+# had to judge a compliant continuation". The n/a evidence tilts strongly to
+# the former; it is not airtight.
+
+IDENTIFICATION_STANDARDS = ("corpus", "procedural")
+
+# Station / vessel designators that count as identification under the
+# procedural standard. Deliberately a designator list rather than a proper-noun
+# heuristic: Title-Case matching would fire on "Position", "Next" and
+# "Destination", reintroducing false positives from the other direction.
+_ID_DESIGNATOR = re.compile(
+    r'^[^.?!]{0,70}?\b('
+    r'VTS|VTSO|MV|M/V|MS|MT|SS|'
+    r'MOTOR\s+VESSEL|MOTOR\s+TANKER|VESSEL|PILOT|COASTGUARD|RESCUE|RADIO'
+    r')\b',
+    re.I,
+)
+
+# Turn index within an exchange at which identification stops being required
+# under the procedural standard. 0 = initial call, 1 = answering turn that
+# completes contact establishment. From 2 onward the exchange is established.
+_CONTACT_ESTABLISHED_AFTER = 2
+
+
+def _has_identification_procedural(text):
+    """V1.1 pattern under the procedural standard.
+
+    Everything the corpus standard accepts, plus a station/vessel designator
+    inside the opening clause — so "Motor vessel Viking, Jersey VTS." counts as
+    identification without the literal proword.
+
+    The designator must fall within the first clause (bounded by the first
+    . ? or !) so a turn that names a vessel only deep in its body — "Be aware
+    of vessel Mike November coming into port" — is not credited with having
+    identified itself.
+    """
+    if _has_identification(text):
+        return True
+    return bool(_ID_DESIGNATOR.match(text.strip()))
+
+
+def _identification_check(text, ctx):
+    """V1.1 dispatch — applies whichever standard the caller selected.
+
+    Under "procedural", returns True (compliant) once contact is established.
+    Note it returns compliant rather than being skipped by an only_if guard:
+    only_if would also drop the turn from checks_run and quietly shrink the
+    denominator, whereas a continuation turn genuinely passes this rule.
+
+    Not to be confused with the 2026-07 "continuation opener" experiment, which
+    was tried and REJECTED: that keyed off opener WORDS (YES/ROGER/OK) and cost
+    33 true positives for no false-positive gain. This keys off exchange
+    position — the mechanism V1.2's docstring already identified as the real
+    fix — and is opt-in rather than replacing the evaluated default.
+    """
+    if ctx.get("identification_standard", "corpus") != "procedural":
+        return _has_identification(text)
+    if ctx.get("position", 0) >= _CONTACT_ESTABLISHED_AFTER:
+        return True
+    return _has_identification_procedural(text)
 
 
 # ── V1.2 ─────────────────────────────────────────────────────────────────────
@@ -378,7 +483,8 @@ RULES = [
         "risk":         "Critical",
         "description":  "Message does not open with proper vessel/station identification.",
         "expected":     "THIS IS [vessel name] — or open with MAYDAY / PAN PAN / SECURITE",
-        "check":             _has_identification,
+        "check":             _identification_check,
+        "needs_context":     True,   # receives (text, ctx): identification_standard + position
         "check_is_positive": True,
     },
     {
@@ -561,7 +667,7 @@ def _speaker_matches(speaker, wanted):
     return any(str(w).upper() in s for w in wanted)
 
 
-def analyse_utterances(rows, *, score_speakers=None):
+def analyse_utterances(rows, *, score_speakers=None, identification_standard="corpus"):
     """
     Analyse a list of utterance dicts and return a structured compliance report.
 
@@ -589,11 +695,27 @@ def analyse_utterances(rows, *, score_speakers=None):
         text in isolation, so excluding a turn from scoring costs the remaining
         rules no information.
 
+    identification_standard : "corpus" (default) or "procedural"
+        Which reading of V1.1 to apply. See the IDENTIFICATION_STANDARDS block
+        above for the evidence behind both.
+
+        "corpus"     — the annotated corpus's coding standard: the literal
+                       THIS IS proword is required on every turn. This is what
+                       the project's human coders applied and what V1.1's
+                       published F1 of 0.998 was measured against, so it stays
+                       the default.
+        "procedural" — the SMCP calling-format reading: identification is
+                       required on the initial call and the answering turn that
+                       establishes contact, and an addressee + calling-station
+                       pair counts even without the proword. Scores far worse
+                       against gold (F1 0.000) precisely because gold encodes
+                       the other standard — that is disagreement, not a bug.
+
     Output
     ------
     dict with keys:
         utterances     — enriched list (sorted by timestamp if present); each
-                         carries 'scored' (bool)
+                         carries 'scored' (bool) and 'exchange_position' (int)
         violations     — flat list of all violation records
         kpi            — summary metrics dict
         theme_scores   — compliance % per theme (None = theme not exercised)
@@ -606,6 +728,15 @@ def analyse_utterances(rows, *, score_speakers=None):
                          rather than report 0% or 100% compliance.
     """
     wanted = list(score_speakers) if score_speakers else []
+
+    if identification_standard not in IDENTIFICATION_STANDARDS:
+        # Fail loudly. A typo silently falling back to "corpus" would produce a
+        # plausible-looking report measured against the standard the caller did
+        # not ask for — the exact failure mode this flag exists to prevent.
+        raise ValueError(
+            f"identification_standard must be one of {IDENTIFICATION_STANDARDS}, "
+            f"got {identification_standard!r}"
+        )
     # ── Detect timestamp column ───────────────────────────────────────────────
     ts_key = next(
         (k for k in (rows[0].keys() if rows else [])
@@ -631,8 +762,28 @@ def analyse_utterances(rows, *, score_speakers=None):
             rows           = [x[2] for x in paired]
             ts_sorted      = original_order != list(range(len(rows)))
 
+    # ── Detect exchange-id column ─────────────────────────────────────────────
+    # Only consulted under the procedural standard, which needs to know whether
+    # a turn opens an exchange or continues one. If rows carry an exchange
+    # identifier, positions restart per exchange.
+    #
+    # LIMITATION, stated plainly: with no such column the whole upload counts
+    # as ONE exchange, so only its first two turns are treated as opening. A
+    # flat file holding several exchanges back to back will therefore UNDER-flag
+    # the openings of the second and subsequent ones. That is the deliberate
+    # trade — the alternative, guessing exchange boundaries from content, is
+    # the kind of heuristic that produced the over-flagging in the first place.
+    # Callers that know their boundaries should emit an exchange_id column.
+    ex_key = next(
+        (k for k in (rows[0].keys() if rows else [])
+         if str(k).lower() in ("exchange_id", "exchangeid", "exchange_no",
+                               "exchange_number", "scenario_id", "conversation_id")),
+        None,
+    )
+
     enriched       = []
     all_violations = []
+    ex_seen        = {}          # exchange key -> turns counted so far
     theme_counts   = {r["theme"]: {"total": 0, "violations": 0} for r in RULES}
     utt_id         = 0
     # 2026-08-24: check-level counters. `compliance_rate` below is all-or-nothing
@@ -664,7 +815,20 @@ def analyse_utterances(rows, *, score_speakers=None):
         # denominators, not just which violations get reported.
         scored = _speaker_matches(speaker, wanted) if wanted else True
 
+        # Position within this turn's exchange. Counted over ALL turns, scored
+        # or not: the vessel side still occupies a position in the dialogue, so
+        # skipping it would make a VTS reply look like the opening call.
+        ex_id    = str(row.get(ex_key, "")).strip() if ex_key else ""
+        position = ex_seen.get(ex_id, 0)
+        ex_seen[ex_id] = position + 1
+
         utt_violations = []
+        ctx = {
+            "position":                position,
+            "speaker":                 speaker,
+            "exchange_id":             ex_id,
+            "identification_standard": identification_standard,
+        }
 
         for rule in (RULES if scored else []):
             if "only_if" in rule and not rule["only_if"](text):
@@ -672,7 +836,8 @@ def analyse_utterances(rows, *, score_speakers=None):
 
             theme_counts[rule["theme"]]["total"] += 1
             checks_run += 1
-            compliant = rule["check"](text)
+            compliant = (rule["check"](text, ctx) if rule.get("needs_context")
+                         else rule["check"](text))
 
             if rule["check_is_positive"] and not compliant:
                 theme_counts[rule["theme"]]["violations"] += 1
@@ -697,6 +862,7 @@ def analyse_utterances(rows, *, score_speakers=None):
             "exchange_type": exchange_type,
             "text":          text,
             "scored":        scored,
+            "exchange_position": position,
             "violations":    utt_violations,
             "risk_level": (
                 "Context"  if not scored else
@@ -743,6 +909,10 @@ def analyse_utterances(rows, *, score_speakers=None):
             "scored":  total_utt,
             "context": context_utt,
         },
+        # Which V1.1 reading produced these numbers. Surfaced so a stored or
+        # exported report can never be compared against one measured under the
+        # other standard without the difference being visible.
+        "identification_standard": identification_standard,
         "kpi": {
             # Graded headline: rule-checks passed / rule-checks actually run.
             # This is the number that moves as an operator improves.

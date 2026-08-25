@@ -154,12 +154,17 @@ def _build_session_data(result, meta, fname):
             for v in u["violations"]
         ]
         ts = u.get("timestamp", "") or f"00:{i // 60:02d}:{i % 60:02d}"
+        scored = u.get("scored", True)
         UTTERANCES.append({
             "id":        f"U{i + 1:02d}",
             "time":      ts,
             "speaker":   u["speaker"],
             "text":      u["text"],
-            "compliant": not u["violations"],
+            # An unscored context turn is not "compliant" — it was never
+            # assessed. Marking it True would let the vessel side inflate any
+            # view that counts compliant turns.
+            "scored":    scored,
+            "compliant": bool(scored) and not u["violations"],
             "violations": viols,
         })
 
@@ -187,7 +192,10 @@ def _build_session_data(result, meta, fname):
         "Port Operations", "Emergency Response", "Coordinated SAR Operations",
     ]
     weights = {"Critical": 3, "High": 2, "Advisory": 1}
-    n = max(len(raw_utts), 1)
+    # Penalties are spread over the turns that were actually assessed. Using the
+    # full turn count while a speaker filter is active would halve every domain
+    # penalty and flatter the operator.
+    n = max(sum(1 for u in raw_utts if u.get("scored", True)), 1)
     penalty = {d: 0.0 for d in ALL_DOMAINS}
     for v in raw_viols:
         d = v.get("domain", "Traffic Organisation")
@@ -978,12 +986,19 @@ def _render_session_report_this_session():
     html(f'<div class="kpi-grid">{kpis}</div>')
 
     html('<div class="content-card"><div class="content-card-title">Session Timeline</div>')
+    # "Context" = a turn excluded from scoring by the speaker filter. It needs
+    # its own muted tier: rendering it as OK/green would read as a turn that
+    # passed every rule, when in fact no rule was ever applied to it.
     _risk_color = {"Critical": "#e74c3c", "High": "#f39c12",
-                   "Advisory": "#26a7df", "OK": "#2ecc71"}
+                   "Advisory": "#26a7df", "OK": "#2ecc71",
+                   "Context": "#5a6b7f"}
     timeline_rows = []
     for utt in UTTERANCES:
-        risk  = utt["violations"][0]["risk"] if utt["violations"] else "OK"
-        label = utt["violations"][0]["variable_id"] if utt["violations"] else "✓"
+        if not utt.get("scored", True):
+            risk, label = "Context", "–"
+        else:
+            risk  = utt["violations"][0]["risk"] if utt["violations"] else "OK"
+            label = utt["violations"][0]["variable_id"] if utt["violations"] else "✓"
         timeline_rows.append({
             "time":    utt["time"],
             "speaker": utt["speaker"],
@@ -2276,6 +2291,26 @@ def page_upload_session():
             "Pre-assessment", "Module 1–3", "Module 4–6",
             "Module 7 (Full Scenario)", "Post-assessment"])
 
+    # ── Scoring scope ─────────────────────────────────────────────────────────
+    # In the scenario corpus the VESSEL side is a fixed, already-correct
+    # scripted prompt. Scoring it measures the script rather than the operator
+    # and dilutes the operator's compliance rate with turns they did not
+    # produce. Off by default so a session analysed today stays comparable with
+    # sessions already stored under the both-sides denominator.
+    html('<div style="margin:14px 36px 0;">'
+         '<div style="font-size:0.75rem;font-weight:700;color:#94a3b8;'
+         'text-transform:uppercase;letter-spacing:0.8px;margin-bottom:6px;">'
+         'Step 3 — Scoring Scope</div></div>')
+    vts_only = st.checkbox(
+        "Score VTS turns only (vessel turns kept as unscored context)",
+        value=False,
+        key="upload_vts_only",
+        help="The vessel side of a scripted scenario is a fixed correct prompt. "
+             "Tick this to grade only the VTS operator's replies — vessel turns "
+             "still appear in the transcript but are excluded from every rate.",
+    )
+    score_speakers = {"VTS"} if vts_only else None
+
     st.markdown("<div style='margin-bottom:14px;'></div>", unsafe_allow_html=True)
     run_analysis = st.button("&#128269;  Analyse Session", key="upload_submit")
 
@@ -2287,17 +2322,29 @@ def page_upload_session():
         else:
             with st.spinner("Analysing session against SMCP variables…"):
                 if sheets and len(sheets) > 1:
-                    theme_results = {t: analyse_utterances(rs) for t, rs in sheets.items()}
+                    theme_results = {t: analyse_utterances(rs, score_speakers=score_speakers)
+                                     for t, rs in sheets.items()}
                     all_utts  = [u for r in theme_results.values() for u in r["utterances"]]
                     all_viols = [v for r in theme_results.values() for v in r["violations"]]
-                    total_u   = len(all_utts)
-                    clean_u   = sum(1 for u in all_utts if not u["violations"])
+                    # Rates here must use the same denominator the engine uses:
+                    # scored turns only. Counting context turns would understate
+                    # compliance by the size of the vessel side.
+                    scored_u  = [u for u in all_utts if u.get("scored", True)]
+                    total_u   = len(scored_u)
+                    context_u = len(all_utts) - total_u
+                    clean_u   = sum(1 for u in scored_u if not u["violations"])
                     result = {
                         "utterances":  all_utts,
                         "violations":  all_viols,
                         "ts_present":  any(r["ts_present"] for r in theme_results.values()),
                         "ts_sorted":   any(r["ts_sorted"]  for r in theme_results.values()),
                         "theme_results": theme_results,
+                        "speaker_filter": {
+                            "active":  bool(score_speakers),
+                            "roles":   list(score_speakers or []),
+                            "scored":  total_u,
+                            "context": context_u,
+                        },
                         # 2026-08-24: this multi-sheet branch builds its own KPI
                         # dict rather than using the engine's, so it has to carry
                         # the check-level fields too — otherwise a multi-sheet
@@ -2317,6 +2364,7 @@ def page_upload_session():
                             "clean_utterances": clean_u,
                             "compliance_rate":     round(clean_u / total_u * 100, 1) if total_u else 0,
                             "total_utterances":    total_u,
+                            "context_utterances":  context_u,
                             "total_violations":    len(all_viols),
                             "critical_violations": sum(1 for v in all_viols if v["risk"] == "Critical"),
                             "high_violations":     sum(1 for v in all_viols if v["risk"] == "High"),
@@ -2327,8 +2375,20 @@ def page_upload_session():
                         },
                     }
                 else:
-                    result = analyse_utterances(rows)
+                    result = analyse_utterances(rows, score_speakers=score_speakers)
                     result["theme_results"] = None
+
+            # A filter that matched nothing means the upload has no usable
+            # speaker labels — not a silent VTS. Say so instead of presenting a
+            # rate computed over zero turns.
+            _sf = result.get("speaker_filter", {})
+            if _sf.get("active") and _sf.get("scored", 0) == 0:
+                html('<div style="margin:8px 36px 12px;padding:10px 14px;border-radius:8px;'
+                     'background:rgba(243,156,18,0.1);border:1px solid rgba(243,156,18,0.4);'
+                     'color:#f39c12;font-size:0.85rem;">&#9888; <b>No VTS turns found.</b> '
+                     'VTS-only scoring was on, but no turn in this file carries a VTS '
+                     'speaker label, so nothing was scored. Check the speaker column, '
+                     'or untick <b>Score VTS turns only</b> to score every turn.</div>')
 
             # ── ★ STORE RESULT IN SESSION STATE ───────────────────────────────
             # Build the theme_scores dict (flatten multi-theme if needed)

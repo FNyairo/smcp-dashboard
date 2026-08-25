@@ -81,3 +81,19 @@ desktop.ini
 
 # ── Local session store (SQLite fallback; real data lives in Supabase) ──
 smcp_sessions.db
+
+# ── Transcript corpora (participant data — never push to GitHub) ─────────────
+# Both hold recorded/transcribed VHF exchanges, so they stay local and are
+# shared through the project's own data channel, not the repo. The engine reads
+# whatever is on disk; nothing in the codebase requires these paths to exist,
+# and the test suites run without them.
+#
+# exchanges/ was previously untracked only by omission (see HANDOVER.md) — one
+# `git add -A` would have committed it. Listing it here makes that intent a
+# rule rather than an accident.
+scenarios/
+exchanges/
+
+# ── Office lock files (reappear whenever a workbook/doc is open) ─────────────
+~$*
+~WRL*.tmp

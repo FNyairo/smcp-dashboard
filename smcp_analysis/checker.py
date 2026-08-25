@@ -5,6 +5,14 @@ Checks each utterance against SMCP variables across 7 themes.
 Returns structured violation records compatible with the dashboard's
 Transcript Viewer and Compliance Analysis pages.
 
+Scoring scope: by default every turn is scored. analyse_utterances() also
+accepts score_speakers={"VTS"} to grade one side of a dialogue only — used for
+scripted practice scenarios, where the VESSEL side is a fixed correct prompt
+and scoring it measures the script rather than the operator. Excluded turns are
+still returned as context but leave every denominator untouched. See the
+analyse_utterances() docstring; the contract is pinned by
+smcp_analysis/test_speaker_filter.py.
+
 Rule inventory (11 automatic rules):
   V1.1  Calling station identification (THIS IS / distress opener)
   V1.2  Addressee stated before THIS IS
@@ -533,7 +541,27 @@ def _parse_ts(ts_str):
     return None
 
 
-def analyse_utterances(rows):
+def _speaker_matches(speaker, wanted):
+    """True if ``speaker`` names one of the roles in ``wanted``.
+
+    Speaker labels in this project are not standardised across sources: the
+    practice scenarios use bare "VESSEL" / "VTS", the annotated corpus uses
+    "VTS", "PILOT", "VESSEL", "VTS/PILOT", and free-text uploads carry
+    whatever a human typed ("Station VTS", "VTSO", "Jersey VTS"). Matching is
+    therefore case-insensitive substring containment rather than equality, so
+    a filter of {"VTS"} catches all of the above without the caller having to
+    enumerate every local variant.
+
+    Substring matching is safe for the role words actually in use here —
+    "VTS" is not a substring of "VESSEL", "PILOT" or "OOW" — but it is not a
+    general-purpose speaker resolver. A future caller adding a role whose name
+    contains another role's name would need exact-token matching instead.
+    """
+    s = str(speaker).upper()
+    return any(str(w).upper() in s for w in wanted)
+
+
+def analyse_utterances(rows, *, score_speakers=None):
     """
     Analyse a list of utterance dicts and return a structured compliance report.
 
@@ -543,16 +571,41 @@ def analyse_utterances(rows):
            'utterance', 'text', 'message', 'transcript'
            Optional: 'speaker', 'timestamp' / 'time' / 'ts', 'exchange_type'
 
+    score_speakers : iterable of role names, or None (default)
+        None  — score every turn. This is the original behaviour and remains
+                the default so existing callers, stored sessions and the eval
+                harnesses are unaffected.
+        e.g. {"VTS"} — score only turns whose speaker matches (see
+                _speaker_matches). Non-matching turns are still returned in
+                ``utterances``, in order, so the transcript reads as a dialogue,
+                but they are marked scored=False / risk_level="Context", draw no
+                violations, and are excluded from every denominator: checks_run,
+                theme_scores, total_utterances and the compliance rates.
+
+        The VTS-only case exists because in the scenario corpus the VESSEL side
+        is a fixed, already-correct scripted prompt — scoring it measures the
+        script, not the operator, and dilutes the operator's real compliance
+        rate with turns they did not produce. All 11 rules judge a single turn's
+        text in isolation, so excluding a turn from scoring costs the remaining
+        rules no information.
+
     Output
     ------
     dict with keys:
-        utterances   — enriched list (sorted by timestamp if present)
-        violations   — flat list of all violation records
-        kpi          — summary metrics dict
-        theme_scores — compliance % per theme (None = theme not exercised)
-        ts_present   — True if a timestamp column was detected
-        ts_sorted    — True if rows were reordered by timestamp
+        utterances     — enriched list (sorted by timestamp if present); each
+                         carries 'scored' (bool)
+        violations     — flat list of all violation records
+        kpi            — summary metrics dict
+        theme_scores   — compliance % per theme (None = theme not exercised)
+        ts_present     — True if a timestamp column was detected
+        ts_sorted      — True if rows were reordered by timestamp
+        speaker_filter — {'active', 'roles', 'scored', 'context'}. When active
+                         and 'scored' is 0, no turn matched the filter — almost
+                         always a mislabelled or speaker-less upload rather than
+                         a perfectly silent VTS. Callers should surface that
+                         rather than report 0% or 100% compliance.
     """
+    wanted = list(score_speakers) if score_speakers else []
     # ── Detect timestamp column ───────────────────────────────────────────────
     ts_key = next(
         (k for k in (rows[0].keys() if rows else [])
@@ -605,9 +658,15 @@ def analyse_utterances(rows):
         timestamp     = str(row.get("timestamp") or row.get("time") or row.get("ts", "")).strip()
         exchange_type = str(row.get(et_key, "")).strip() if et_key else ""
 
+        # A turn outside the speaker filter is kept for context but contributes
+        # nothing to any count. Note this skips the rule loop entirely, so it
+        # never touches theme_counts or checks_run — the filter changes the
+        # denominators, not just which violations get reported.
+        scored = _speaker_matches(speaker, wanted) if wanted else True
+
         utt_violations = []
 
-        for rule in RULES:
+        for rule in (RULES if scored else []):
             if "only_if" in rule and not rule["only_if"](text):
                 continue                            # applicability guard
 
@@ -637,8 +696,10 @@ def analyse_utterances(rows):
             "timestamp":     timestamp,
             "exchange_type": exchange_type,
             "text":          text,
+            "scored":        scored,
             "violations":    utt_violations,
             "risk_level": (
+                "Context"  if not scored else
                 "Critical" if any(v["risk"] == "Critical" for v in utt_violations) else
                 "High"     if any(v["risk"] == "High"     for v in utt_violations) else
                 "Advisory" if utt_violations else
@@ -647,11 +708,16 @@ def analyse_utterances(rows):
         })
 
     # ── KPI ───────────────────────────────────────────────────────────────────
-    total_utt = len(enriched)
+    # When the speaker filter is active these counts cover the SCORED turns
+    # only. Context turns are reported separately as context_utterances so a
+    # rate is never computed over turns the operator did not produce.
+    scored_utts = [u for u in enriched if u["scored"]]
+    total_utt   = len(scored_utts)
+    context_utt = len(enriched) - total_utt
     critical  = sum(1 for v in all_violations if v["risk"] == "Critical")
     high      = sum(1 for v in all_violations if v["risk"] == "High")
     advisory  = sum(1 for v in all_violations if v["risk"] == "Advisory")
-    clean_utt = sum(1 for u in enriched if not u["violations"])
+    clean_utt = sum(1 for u in scored_utts if not u["violations"])
     compliance = round(clean_utt / total_utt * 100, 1) if total_utt else 0.0
     checks_passed    = checks_run - checks_failed
     check_compliance = (round(checks_passed / checks_run * 100, 1)
@@ -671,6 +737,12 @@ def analyse_utterances(rows):
         "violations":   all_violations,
         "ts_present":   ts_present,
         "ts_sorted":    ts_sorted,
+        "speaker_filter": {
+            "active":  bool(wanted),
+            "roles":   list(wanted),
+            "scored":  total_utt,
+            "context": context_utt,
+        },
         "kpi": {
             # Graded headline: rule-checks passed / rule-checks actually run.
             # This is the number that moves as an operator improves.
@@ -690,7 +762,11 @@ def analyse_utterances(rows):
             # change meaning mid-table.
             "compliance_rate":      compliance,
 
+            # Scored turns only when a speaker filter is active. Context turns
+            # are counted separately rather than folded in here, so no rate is
+            # ever divided by turns that were never assessed.
             "total_utterances":     total_utt,
+            "context_utterances":   context_utt,
             "total_violations":     len(all_violations),
             "critical_violations":  critical,
             "high_violations":      high,

@@ -1133,32 +1133,64 @@ def _render_session_report_this_session():
     html("</div>")
 
     html('<div class="content-card"><div class="content-card-title">Violation Detail Table</div>')
+    # 2026-08-25: previously built from the flat VIOLATIONS list, so a turn
+    # with zero violations never produced a row — the table showed only what
+    # went wrong, with no way to see it against the turns that were fine.
+    # Now built from UTTERANCES (one row per turn, always) so compliant turns
+    # are visible alongside violations, not just implied by their absence.
     _risk_badge = {
         "Critical": "🔴 Critical",
         "High":     "🟠 High",
         "Advisory": "🔵 Advisory",
     }
+    _risk_order = {"Critical": 0, "High": 1, "Advisory": 2}
+
+    def _status_badge(u):
+        if not u.get("scored", True):
+            return "⚪ Context"           # excluded by the speaker filter — never scored
+        if not u["violations"]:
+            return "✅ Compliant"
+        worst = min(u["violations"], key=lambda v: _risk_order.get(v["risk"], 99))
+        return _risk_badge.get(worst["risk"], worst["risk"])
+
+    _view = st.radio(
+        "Show",
+        ["All utterances", "Violations only", "Compliant only"],
+        index=0, horizontal=True, key="violation_table_filter",
+        label_visibility="collapsed",
+    )
+    if _view == "Violations only":
+        _rows_src = [u for u in UTTERANCES if u.get("scored", True) and u["violations"]]
+    elif _view == "Compliant only":
+        _rows_src = [u for u in UTTERANCES if u.get("scored", True) and not u["violations"]]
+    else:
+        _rows_src = UTTERANCES
+
     df_viol = pd.DataFrame([
         {
-            "Time":        v["time"],
-            "Speaker":     v["speaker"],
-            "Variable":    v["variable_id"],
-            "Theme":       v["theme"],
-            "IALA Domain": v["domain"],
-            "Risk":        _risk_badge.get(v["risk"], v["risk"]),
-            "Issue":       v["description"],
-            "Expected SMCP phrase": v.get("expected", ""),
+            "Time":        u["time"],
+            "Speaker":     u["speaker"],
+            "Utterance":   u["text"],
+            "Status":      _status_badge(u),
+            "Variable":    ", ".join(v["variable_id"] for v in u["violations"]) or "—",
+            "Issue":       "; ".join(v["description"] for v in u["violations"])
+                           or ("Not scored (excluded by speaker filter)"
+                               if not u.get("scored", True) else "No deviation detected"),
+            "Expected SMCP phrase": "; ".join(
+                v.get("expected", "") for v in u["violations"] if v.get("expected")
+            ) or "—",
         }
-        for v in VIOLATIONS
+        for u in _rows_src
     ])
     st.dataframe(
         df_viol,
         use_container_width=True,
         hide_index=True,
         column_config={
-            "Risk":     st.column_config.TextColumn("Risk",     width="small"),
-            "Variable": st.column_config.TextColumn("Var.",     width="small"),
-            "Issue":    st.column_config.TextColumn("Issue",    width="large"),
+            "Status":    st.column_config.TextColumn("Status",    width="small"),
+            "Variable":  st.column_config.TextColumn("Var.",      width="small"),
+            "Utterance": st.column_config.TextColumn("Utterance", width="large"),
+            "Issue":     st.column_config.TextColumn("Issue",     width="large"),
             "Expected SMCP phrase": st.column_config.TextColumn(
                 "Expected SMCP phrase", width="large"),
         },
@@ -2073,100 +2105,33 @@ def _format_pill(label: str, color: str, tooltip: str) -> str:
 # docstring for the full explanation of what this does and doesn't do.
 
 
-def page_upload_session():
+def _parse_uploaded_transcript(uploaded):
+    """
+    Parse one uploaded file (CSV / XLSX / DOCX / TXT / WAV / MP3) into the
+    row/sheet structure analyse_utterances() and _build_session_data() expect.
+
+    2026-08-25: extracted out of page_upload_session() so the single-file and
+    batch-upload flows share exactly one parsing path — before this, adding
+    batch upload would have meant a second, easily-diverging copy of this
+    logic.
+
+    Returns a dict: fname, ext, rows, sheets, session_meta_raw, parse_error.
+    parse_error is None on success. ext in ("wav", "mp3") always returns empty
+    rows/sheets with parse_error=None — audio is an unimplemented feature, not
+    a parse failure, and callers branch on ext to say so.
+    """
     import io, csv
     import pandas as pd
-    from analysis.smcp_checker import analyse_utterances
-
-    html('<div class="page-section-header">'
-         '<div class="section-heading">&#128228; Upload Session</div>'
-         '<div class="section-subtext">Upload a transcript or audio file to analyse a new VHF communication session.</div>'
-         '</div>')
-
-    st.markdown('<div class="page-container">', unsafe_allow_html=True)
-
-    html('<div style="margin:0 36px 12px;">'
-         '<div style="font-size:0.75rem;font-weight:700;color:#94a3b8;'
-         'text-transform:uppercase;letter-spacing:0.8px;margin-bottom:10px;">Step 1 — Select File</div>'
-         '</div>')
-
-    uploaded = st.file_uploader(
-        label="Upload transcript or audio",
-        type=["csv", "xlsx", "docx", "txt", "wav", "mp3"],
-        help="CSV / Excel / Word / Text: analysed immediately. WAV / MP3: accepted, but audio transcription is Coming Soon.",
-        label_visibility="collapsed",
-    )
-
-    html(
-        '<div style="margin:8px 36px 20px;display:flex;gap:10px;flex-wrap:wrap;">' +
-        _format_pill("CSV",       "#2ecc71", "speaker, timestamp, utterance columns") +
-        _format_pill("XLSX",      "#26a7df", "Sheet 1: metadata  •  Sheets 2+: thematic exchanges") +
-        _format_pill("DOCX",      "#9b59b6", "each paragraph = one utterance") +
-        _format_pill("TXT",       "#f39c12", "each line = one utterance  •  optional \"SPEAKER:\" label") +
-        _format_pill("WAV / MP3 — Coming Soon", "#94a3b8", "audio transcription is not yet available") +
-        '</div>'
-    )
-
-    html(
-        '<div style="margin:0 36px 18px;padding:14px 18px;border-radius:10px;'
-        'background:rgba(38,167,223,0.05);border:1px solid rgba(38,167,223,0.18);">'
-        '<div style="font-size:0.72rem;font-weight:700;color:#26a7df;'
-        'text-transform:uppercase;letter-spacing:0.8px;margin-bottom:10px;">'
-        '📉 Expected Excel Structure</div>'
-        '<div style="display:flex;gap:28px;flex-wrap:wrap;">'
-        '<div style="min-width:200px;">'
-        '<div style="font-size:0.73rem;font-weight:600;color:#94a3b8;margin-bottom:6px;">'
-        'Sheet 1 — Session Info (key / value)</div>'
-        '<table style="font-family:monospace;font-size:0.72rem;color:#c8d6e5;'
-        'background:rgba(0,0,0,0.25);padding:8px 10px;border-radius:6px;border-collapse:collapse;">'
-        '<tr><td style="color:#94a3b8;padding-right:14px;">operator_id</td><td>OP-042</td></tr>'
-        '<tr><td style="color:#94a3b8;padding-right:14px;">vessel_name</td><td>MV Baltic Star</td></tr>'
-        '<tr><td style="color:#94a3b8;padding-right:14px;">date</td><td>2026-05-18</td></tr>'
-        '</table></div>'
-        '<div style="min-width:340px;">'
-        '<div style="font-size:0.73rem;font-weight:600;color:#94a3b8;margin-bottom:6px;">'
-        'Sheet 2+ — one sheet per thematic area, rows = exchanges</div>'
-        '<table style="font-family:monospace;font-size:0.72rem;color:#c8d6e5;'
-        'background:rgba(0,0,0,0.25);padding:8px 10px;border-radius:6px;border-collapse:collapse;">'
-        '<tr style="color:#26a7df;">'
-        '<td style="padding-right:12px;">speaker</td>'
-        '<td style="padding-right:12px;">timestamp</td>'
-        '<td style="padding-right:12px;">utterance</td>'
-        '<td style="color:#7a8fa6;">exchange_type *</td></tr>'
-        '<tr><td>OOW</td><td>00:01:23</td><td>Tallinn Radio, THIS IS…</td><td style="color:#7a8fa6;">Initial Call</td></tr>'
-        '<tr><td>VTS</td><td>00:01:35</td><td>THIS IS Tallinn Radio…</td><td style="color:#7a8fa6;">Acknowledgement</td></tr>'
-        '</table>'
-        '<div style="font-size:0.68rem;color:#4a6480;margin-top:5px;">'
-        '* <b>exchange_type</b> is optional — groups exchanges within a theme tab.</div>'
-        '</div></div></div>'
-    )
-
-    if uploaded is None:
-        html('<div class="content-card" style="margin:0 36px 24px;text-align:center;padding:40px;">'
-             '<div style="font-size:2.5rem;margin-bottom:10px;">&#128228;</div>'
-             '<div style="color:#4a6480;font-size:0.9rem;">No file selected yet. '
-             'Choose a file above to continue.</div></div>')
-        st.markdown('</div>', unsafe_allow_html=True)
-        return
 
     fname = uploaded.name
     ext   = fname.rsplit(".", 1)[-1].lower()
-
-    if ext in ("wav", "mp3"):
-        html('<div class="content-card" style="margin:0 36px 24px;border-left:4px solid #94a3b8;">'
-             '<div style="font-size:0.95rem;font-weight:600;color:#94a3b8;margin-bottom:8px;">'
-             '&#127908; Audio Transcription — Coming Soon</div>'
-             '<div style="font-size:0.88rem;color:#c8d6e5;line-height:1.7;">'
-             f'<b>{fname}</b> was received, but automatic transcription of WAV / MP3 files '
-             '(speaker diarisation, SMCP intent tagging, and navigational priority scoring '
-             'ahead of compliance analysis) is not wired up yet in this build.<br><br>'
-             '<span style="color:#7a8fa6;">&#9432; For now, use a CSV, XLSX, DOCX, or TXT transcript '
-             'of the same session instead.</span></div></div>')
-        st.markdown('</div>', unsafe_allow_html=True)
-        return
-
     rows, parse_error, sheets = [], None, {}
     session_meta_raw = {}
+
+    if ext in ("wav", "mp3"):
+        return {"fname": fname, "ext": ext, "rows": [], "sheets": {},
+                "session_meta_raw": {}, "parse_error": None}
+
     try:
         if ext == "csv":
             content = uploaded.read().decode("utf-8", errors="replace")
@@ -2247,86 +2212,456 @@ def page_upload_session():
                 _r["speaker"] = _sp
                 _r["utterance"] = _utt
 
-    if parse_error:
-        html('<div class="content-card" style="margin:0 36px 24px;'
-             'border-left:4px solid #e74c3c;">'
-             '<div style="font-size:0.88rem;color:#e74c3c;">'
-             '&#10060; Parse error: ' + parse_error + '</div></div>')
+    return {
+        "fname": fname, "ext": ext, "rows": rows, "sheets": sheets,
+        "session_meta_raw": session_meta_raw, "parse_error": parse_error,
+    }
+
+
+def _default_operator_id_from_filename(fname: str) -> str:
+    """Best-effort default Operator ID for batch upload — the filename minus
+    extension, so a batch of e.g. OP-042.csv / OP-043.csv pre-fills sensible
+    values the instructor can still overwrite. Not a guess at identity from
+    content — same "declared, not inferred" stance as everywhere else in this
+    page."""
+    return fname.rsplit(".", 1)[0].strip()
+
+
+def _analyse_and_save_session(rows, sheets, score_speakers, id_standard, form_meta, fname):
+    """
+    Run analyse_utterances() (per-sheet if the upload has multiple theme tabs,
+    single-pass otherwise), roll the result into one session_data dict via
+    _build_session_data(), persist it, and return (session_data, warning).
+
+    2026-08-25: extracted out of page_upload_session() so the single-file and
+    batch-upload flows score and save a file identically — this is the exact
+    logic the single-file path always used, unchanged.
+
+    `warning` is a plain-text message when the speaker filter matched nothing
+    in this file (None otherwise); the caller decides how to render it, since
+    the single-file and batch flows show it differently.
+    """
+    from analysis.smcp_checker import analyse_utterances
+
+    if sheets and len(sheets) > 1:
+        theme_results = {t: analyse_utterances(rs, score_speakers=score_speakers,
+                                               identification_standard=id_standard)
+                         for t, rs in sheets.items()}
+        all_utts  = [u for r in theme_results.values() for u in r["utterances"]]
+        all_viols = [v for r in theme_results.values() for v in r["violations"]]
+        # Rates here must use the same denominator the engine uses: scored
+        # turns only. Counting context turns would understate compliance by
+        # the size of the vessel side.
+        scored_u  = [u for u in all_utts if u.get("scored", True)]
+        total_u   = len(scored_u)
+        context_u = len(all_utts) - total_u
+        clean_u   = sum(1 for u in scored_u if not u["violations"])
+        result = {
+            "utterances":  all_utts,
+            "violations":  all_viols,
+            "ts_present":  any(r["ts_present"] for r in theme_results.values()),
+            "ts_sorted":   any(r["ts_sorted"]  for r in theme_results.values()),
+            "theme_results": theme_results,
+            "identification_standard": id_standard,
+            "speaker_filter": {
+                "active":  bool(score_speakers),
+                "roles":   list(score_speakers or []),
+                "scored":  total_u,
+                "context": context_u,
+            },
+            "kpi": {
+                "check_compliance_rate": (
+                    round((sum(r["kpi"]["checks_run"] for r in theme_results.values())
+                           - sum(r["kpi"]["checks_failed"] for r in theme_results.values()))
+                          / sum(r["kpi"]["checks_run"] for r in theme_results.values()) * 100, 1)
+                    if sum(r["kpi"]["checks_run"] for r in theme_results.values()) else 0.0),
+                "checks_run":    sum(r["kpi"]["checks_run"]    for r in theme_results.values()),
+                "checks_passed": sum(r["kpi"]["checks_passed"] for r in theme_results.values()),
+                "checks_failed": sum(r["kpi"]["checks_failed"] for r in theme_results.values()),
+                "clean_turn_rate":  round(clean_u / total_u * 100, 1) if total_u else 0,
+                "clean_utterances": clean_u,
+                "compliance_rate":     round(clean_u / total_u * 100, 1) if total_u else 0,
+                "total_utterances":    total_u,
+                "context_utterances":  context_u,
+                "total_violations":    len(all_viols),
+                "critical_violations": sum(1 for v in all_viols if v["risk"] == "Critical"),
+                "high_violations":     sum(1 for v in all_viols if v["risk"] == "High"),
+                "advisory_violations": sum(1 for v in all_viols if v["risk"] == "Advisory"),
+            },
+            "theme_scores": {
+                t: r["theme_scores"] for t, r in theme_results.items()
+            },
+        }
+    else:
+        result = analyse_utterances(rows, score_speakers=score_speakers,
+                                    identification_standard=id_standard)
+        result["theme_results"] = None
+
+    # A filter that matched nothing means the upload has no usable speaker
+    # labels — not a silent VTS. Say so instead of presenting a rate computed
+    # over zero turns.
+    warning = None
+    _sf = result.get("speaker_filter", {})
+    if _sf.get("active") and _sf.get("scored", 0) == 0:
+        warning = ("No VTS turns found. VTS-only scoring was on, but no turn "
+                   "in this file carries a VTS speaker label, so nothing was "
+                   "scored.")
+
+    # Build the theme_scores dict (flatten multi-theme if needed)
+    if result.get("theme_results"):
+        # Average theme scores across sheets
+        from collections import defaultdict
+        ts_accum: dict = defaultdict(list)
+        for sheet_ts in result["theme_scores"].values():
+            if isinstance(sheet_ts, dict):
+                for k, v in sheet_ts.items():
+                    if v is not None:
+                        ts_accum[k].append(v)
+        flat_theme_scores = {
+            k: round(sum(vs) / len(vs), 1) if vs else None
+            for k, vs in ts_accum.items()
+        }
+    else:
+        flat_theme_scores = result.get("theme_scores", {})
+
+    result_for_build = dict(result, theme_scores=flat_theme_scores)
+    session_data = _build_session_data(result_for_build, form_meta, fname)
+
+    # ── Persist to disk (survives logout/refresh) ─────────────────────────────
+    session_store.save_session(session_data)
+
+    return session_data, warning
+
+
+def page_upload_session():
+    html('<div class="page-section-header">'
+         '<div class="section-heading">&#128228; Upload Session</div>'
+         '<div class="section-subtext">Upload one or more transcript or audio files to analyse VHF communication sessions.</div>'
+         '</div>')
+
+    st.markdown('<div class="page-container">', unsafe_allow_html=True)
+
+    html('<div style="margin:0 36px 12px;">'
+         '<div style="font-size:0.75rem;font-weight:700;color:#94a3b8;'
+         'text-transform:uppercase;letter-spacing:0.8px;margin-bottom:10px;">Step 1 — Select File(s)</div>'
+         '</div>')
+
+    # 2026-08-25: accept_multiple_files=True — batch upload. Each file becomes
+    # its OWN saved session (not merged into one), because files in a batch
+    # are typically different operators/exercises with their own compliance
+    # rate; averaging them into a single session would misrepresent both.
+    # A single file still gets the original one-file flow below, unchanged.
+    uploaded_files = st.file_uploader(
+        label="Upload transcript or audio",
+        type=["csv", "xlsx", "docx", "txt", "wav", "mp3"],
+        accept_multiple_files=True,
+        help="CSV / Excel / Word / Text: analysed immediately. WAV / MP3: accepted, "
+             "but audio transcription is Coming Soon. Select multiple files to "
+             "batch-analyse them as separate sessions.",
+        label_visibility="collapsed",
+    )
+
+    html(
+        '<div style="margin:8px 36px 20px;display:flex;gap:10px;flex-wrap:wrap;">' +
+        _format_pill("CSV",       "#2ecc71", "speaker, timestamp, utterance columns") +
+        _format_pill("XLSX",      "#26a7df", "Sheet 1: metadata  •  Sheets 2+: thematic exchanges") +
+        _format_pill("DOCX",      "#9b59b6", "each paragraph = one utterance") +
+        _format_pill("TXT",       "#f39c12", "each line = one utterance  •  optional \"SPEAKER:\" label") +
+        _format_pill("WAV / MP3 — Coming Soon", "#94a3b8", "audio transcription is not yet available") +
+        '</div>'
+    )
+
+    html(
+        '<div style="margin:0 36px 18px;padding:14px 18px;border-radius:10px;'
+        'background:rgba(38,167,223,0.05);border:1px solid rgba(38,167,223,0.18);">'
+        '<div style="font-size:0.72rem;font-weight:700;color:#26a7df;'
+        'text-transform:uppercase;letter-spacing:0.8px;margin-bottom:10px;">'
+        '📉 Expected Excel Structure</div>'
+        '<div style="display:flex;gap:28px;flex-wrap:wrap;">'
+        '<div style="min-width:200px;">'
+        '<div style="font-size:0.73rem;font-weight:600;color:#94a3b8;margin-bottom:6px;">'
+        'Sheet 1 — Session Info (key / value)</div>'
+        '<table style="font-family:monospace;font-size:0.72rem;color:#c8d6e5;'
+        'background:rgba(0,0,0,0.25);padding:8px 10px;border-radius:6px;border-collapse:collapse;">'
+        '<tr><td style="color:#94a3b8;padding-right:14px;">operator_id</td><td>OP-042</td></tr>'
+        '<tr><td style="color:#94a3b8;padding-right:14px;">vessel_name</td><td>MV Baltic Star</td></tr>'
+        '<tr><td style="color:#94a3b8;padding-right:14px;">date</td><td>2026-05-18</td></tr>'
+        '</table></div>'
+        '<div style="min-width:340px;">'
+        '<div style="font-size:0.73rem;font-weight:600;color:#94a3b8;margin-bottom:6px;">'
+        'Sheet 2+ — one sheet per thematic area, rows = exchanges</div>'
+        '<table style="font-family:monospace;font-size:0.72rem;color:#c8d6e5;'
+        'background:rgba(0,0,0,0.25);padding:8px 10px;border-radius:6px;border-collapse:collapse;">'
+        '<tr style="color:#26a7df;">'
+        '<td style="padding-right:12px;">speaker</td>'
+        '<td style="padding-right:12px;">timestamp</td>'
+        '<td style="padding-right:12px;">utterance</td>'
+        '<td style="color:#7a8fa6;">exchange_type *</td></tr>'
+        '<tr><td>OOW</td><td>00:01:23</td><td>Tallinn Radio, THIS IS…</td><td style="color:#7a8fa6;">Initial Call</td></tr>'
+        '<tr><td>VTS</td><td>00:01:35</td><td>THIS IS Tallinn Radio…</td><td style="color:#7a8fa6;">Acknowledgement</td></tr>'
+        '</table>'
+        '<div style="font-size:0.68rem;color:#4a6480;margin-top:5px;">'
+        '* <b>exchange_type</b> is optional — groups exchanges within a theme tab.</div>'
+        '</div></div></div>'
+    )
+
+    if not uploaded_files:
+        html('<div class="content-card" style="margin:0 36px 24px;text-align:center;padding:40px;">'
+             '<div style="font-size:2.5rem;margin-bottom:10px;">&#128228;</div>'
+             '<div style="color:#4a6480;font-size:0.9rem;">No file selected yet. '
+             'Choose one or more files above to continue.</div></div>')
         st.markdown('</div>', unsafe_allow_html=True)
         return
 
-    total_rows = len(rows)
-    num_themes = len(sheets) if sheets else 1
+    # ═══════════════════════════════════════════════════════════════════════
+    # SINGLE FILE — unchanged behaviour, just calling the extracted helpers.
+    # ═══════════════════════════════════════════════════════════════════════
+    if len(uploaded_files) == 1:
+        uploaded = uploaded_files[0]
+        parsed = _parse_uploaded_transcript(uploaded)
+        fname, ext = parsed["fname"], parsed["ext"]
 
+        if ext in ("wav", "mp3"):
+            html('<div class="content-card" style="margin:0 36px 24px;border-left:4px solid #94a3b8;">'
+                 '<div style="font-size:0.95rem;font-weight:600;color:#94a3b8;margin-bottom:8px;">'
+                 '&#127908; Audio Transcription — Coming Soon</div>'
+                 '<div style="font-size:0.88rem;color:#c8d6e5;line-height:1.7;">'
+                 f'<b>{fname}</b> was received, but automatic transcription of WAV / MP3 files '
+                 '(speaker diarisation, SMCP intent tagging, and navigational priority scoring '
+                 'ahead of compliance analysis) is not wired up yet in this build.<br><br>'
+                 '<span style="color:#7a8fa6;">&#9432; For now, use a CSV, XLSX, DOCX, or TXT transcript '
+                 'of the same session instead.</span></div></div>')
+            st.markdown('</div>', unsafe_allow_html=True)
+            return
+
+        rows, sheets = parsed["rows"], parsed["sheets"]
+        session_meta_raw, parse_error = parsed["session_meta_raw"], parsed["parse_error"]
+
+        if parse_error:
+            html('<div class="content-card" style="margin:0 36px 24px;'
+                 'border-left:4px solid #e74c3c;">'
+                 '<div style="font-size:0.88rem;color:#e74c3c;">'
+                 '&#10060; Parse error: ' + parse_error + '</div></div>')
+            st.markdown('</div>', unsafe_allow_html=True)
+            return
+
+        total_rows = len(rows)
+        num_themes = len(sheets) if sheets else 1
+
+        html(
+            '<div style="margin:0 36px 20px;padding:14px 18px;border-radius:10px;'
+            'background:rgba(46,204,113,0.07);border:1px solid rgba(46,204,113,0.3);">'
+            '<div style="font-size:0.9rem;font-weight:600;color:#2ecc71;margin-bottom:4px;">'
+            f'&#10003; {fname} uploaded successfully</div>'
+            '<div style="font-size:0.82rem;color:#7a8fa6;">'
+            f'{total_rows} utterances across {num_themes} scenario tab{"s" if num_themes != 1 else ""} detected. '
+            'Fill in the session details below, then click <b style="color:#e8edf5;">Analyse Session</b>.</div>'
+            '</div>'
+        )
+
+        html('<div style="margin:0 36px 10px;">'
+             '<div style="font-size:0.75rem;font-weight:700;color:#94a3b8;'
+             'text-transform:uppercase;letter-spacing:0.8px;margin-bottom:10px;">'
+             'Step 2 — Tag This Session (F1.3)</div></div>')
+
+        col1, col2 = st.columns(2)
+        with col1:
+            operator_id  = st.text_input("Operator ID", placeholder="e.g. OP-042",
+                                         value=session_meta_raw.get("operator_id", ""))
+            vts_centre   = st.text_input("VTS Centre",  placeholder="e.g. Tallinn VTS",
+                                         value=session_meta_raw.get("vessel_name", ""))
+            session_date = st.date_input("Session Date")
+        with col2:
+            from smcp_data.scenario_areas import SCENARIO_AREA_LABELS
+            scenario = st.selectbox("Scenario Type", SCENARIO_AREA_LABELS)
+            language = st.selectbox("Language", [
+                "English", "Finnish", "Estonian", "Swedish", "Other"])
+            training_phase = st.selectbox("Training Phase", [
+                "Pre-assessment", "Module 1–3", "Module 4–6",
+                "Module 7 (Full Scenario)", "Post-assessment"])
+
+        html('<div style="margin:14px 36px 0;">'
+             '<div style="font-size:0.75rem;font-weight:700;color:#94a3b8;'
+             'text-transform:uppercase;letter-spacing:0.8px;margin-bottom:6px;">'
+             'Step 3 — Scoring Scope</div></div>')
+        vts_only = st.checkbox(
+            "Score VTS turns only (vessel turns kept as unscored context)",
+            value=False,
+            key="upload_vts_only",
+            help="The vessel side of a scripted scenario is a fixed correct prompt. "
+                 "Tick this to grade only the VTS operator's replies — vessel turns "
+                 "still appear in the transcript but are excluded from every rate.",
+        )
+        score_speakers = {"VTS"} if vts_only else None
+
+        id_standard = st.radio(
+            "Identification standard (V1.1)",
+            options=["corpus", "procedural"],
+            format_func=lambda s: {
+                "corpus":     "Corpus coding standard — THIS IS required on every turn (default)",
+                "procedural": "SMCP calling format — identification on the opening call and reply only",
+            }[s],
+            index=0,
+            key="upload_id_standard",
+            help="The annotated corpus codes a missing THIS IS as a violation on every "
+                 "turn, continuations included, and V1.1's 0.998 F1 was measured that "
+                 "way. The procedural reading treats THIS IS as the calling format for "
+                 "establishing contact and accepts addressee + calling station instead. "
+                 "Results from the two are not comparable — the standard used is "
+                 "recorded with the session.",
+        )
+        if id_standard != "corpus":
+            html('<div style="margin:4px 36px 12px;padding:10px 14px;border-radius:8px;'
+                 'background:rgba(38,167,223,0.08);border:1px solid rgba(38,167,223,0.35);'
+                 'color:#26a7df;font-size:0.82rem;">&#9432; Non-default standard. '
+                 'V1.1 results will not be comparable with sessions scored under the '
+                 'corpus standard, or with the published precision/recall figures.</div>')
+
+        st.markdown("<div style='margin-bottom:14px;'></div>", unsafe_allow_html=True)
+        run_analysis = st.button("&#128269;  Analyse Session", key="upload_submit")
+
+        if run_analysis:
+            if not operator_id.strip():
+                html('<div style="margin:8px 0 12px;padding:10px 14px;border-radius:8px;'
+                     'background:rgba(231,76,60,0.1);border:1px solid rgba(231,76,60,0.4);'
+                     'color:#e74c3c;font-size:0.85rem;">&#9888; Please enter an Operator ID.</div>')
+            else:
+                form_meta = {
+                    "operator_id":  operator_id.strip(),
+                    "vts_centre":   vts_centre.strip(),
+                    "session_date": session_date,
+                    "scenario":     scenario,
+                    # Recorded per session so a stored result is always traceable to
+                    # the standard that produced it. Sessions predating 2026-08-25
+                    # have no such key — read with .get(..., "corpus"), which is what
+                    # they were in fact scored under.
+                    "identification_standard": id_standard,
+                    "vts_only_scoring":        bool(score_speakers),
+                    "language":     language,
+                    "training_phase": training_phase,
+                }
+                with st.spinner("Analysing session against SMCP variables…"):
+                    session_data, warning = _analyse_and_save_session(
+                        rows, sheets, score_speakers, id_standard, form_meta, fname)
+
+                if warning:
+                    html('<div style="margin:8px 36px 12px;padding:10px 14px;border-radius:8px;'
+                         'background:rgba(243,156,18,0.1);border:1px solid rgba(243,156,18,0.4);'
+                         'color:#f39c12;font-size:0.85rem;">&#9888; <b>' + warning + '</b> '
+                         'Check the speaker column, or untick <b>Score VTS turns only</b> '
+                         'to score every turn.</div>')
+
+                # Save as the active loaded session
+                st.session_state.loaded_session = session_data
+                # ── Sync in-memory history from the updated disk index ────────
+                st.session_state.session_history = session_store.load_history()
+                # ── Auto-navigate to Session Report ─────────────────
+                st.session_state["_nav_goto"] = "📊  Session Report"
+                st.rerun()
+        st.markdown('</div>', unsafe_allow_html=True)
+        return
+
+    # ═══════════════════════════════════════════════════════════════════════
+    # BATCH MODE (2+ files) — each file becomes its own saved session. See the
+    # docstrings on _parse_uploaded_transcript / _analyse_and_save_session:
+    # this branch is what they were extracted for.
+    # ═══════════════════════════════════════════════════════════════════════
+    parsed_files = [_parse_uploaded_transcript(f) for f in uploaded_files]
+    audio_files  = [p for p in parsed_files if p["ext"] in ("wav", "mp3")]
+    error_files  = [p for p in parsed_files if p["ext"] not in ("wav", "mp3") and p["parse_error"]]
+    usable_files = [p for p in parsed_files if p["ext"] not in ("wav", "mp3") and not p["parse_error"]]
+
+    _n = len(uploaded_files)
     html(
-        '<div style="margin:0 36px 20px;padding:14px 18px;border-radius:10px;'
+        '<div style="margin:0 36px 16px;padding:14px 18px;border-radius:10px;'
         'background:rgba(46,204,113,0.07);border:1px solid rgba(46,204,113,0.3);">'
         '<div style="font-size:0.9rem;font-weight:600;color:#2ecc71;margin-bottom:4px;">'
-        f'&#10003; {fname} uploaded successfully</div>'
+        f'&#10003; {_n} files selected</div>'
         '<div style="font-size:0.82rem;color:#7a8fa6;">'
-        f'{total_rows} utterances across {num_themes} scenario tab{"s" if num_themes != 1 else ""} detected. '
-        'Fill in the session details below, then click <b style="color:#e8edf5;">Analyse Session</b>.</div>'
-        '</div>'
+        f'{len(usable_files)} ready to analyse'
+        + (f' &middot; {len(error_files)} failed to parse' if error_files else '')
+        + (f' &middot; {len(audio_files)} audio (not yet supported)' if audio_files else '')
+        + '. Each file below will be saved as its own session.</div></div>'
     )
+
+    if audio_files:
+        _names = ", ".join(p["fname"] for p in audio_files)
+        html('<div style="margin:0 36px 12px;padding:10px 14px;border-radius:8px;'
+             'background:rgba(148,163,184,0.08);border:1px solid rgba(148,163,184,0.3);'
+             'color:#94a3b8;font-size:0.82rem;">&#127908; Skipped (audio not yet supported): '
+             f'{_names}</div>')
+
+    if error_files:
+        for p in error_files:
+            html('<div style="margin:0 36px 8px;padding:10px 14px;border-radius:8px;'
+                 'background:rgba(231,76,60,0.1);border:1px solid rgba(231,76,60,0.4);'
+                 f'color:#e74c3c;font-size:0.82rem;">&#10060; <b>{p["fname"]}</b> — parse error: '
+                 f'{p["parse_error"]}</div>')
+
+    if not usable_files:
+        html('<div class="content-card" style="margin:0 36px 24px;text-align:center;padding:24px;">'
+             '<div style="color:#4a6480;font-size:0.9rem;">Nothing left to analyse in this batch.</div></div>')
+        st.markdown('</div>', unsafe_allow_html=True)
+        return
+
+    html('<div class="content-card" style="margin:0 36px 20px;">'
+         '<div class="content-card-title">Files In This Batch</div>')
+    _batch_files_df = pd.DataFrame([
+        {"File": p["fname"], "Utterances": len(p["rows"]),
+         "Theme tabs": len(p["sheets"]) if p["sheets"] else 1}
+        for p in usable_files
+    ])
+    st.dataframe(_batch_files_df, use_container_width=True, hide_index=True)
+    html('</div>')
 
     html('<div style="margin:0 36px 10px;">'
          '<div style="font-size:0.75rem;font-weight:700;color:#94a3b8;'
          'text-transform:uppercase;letter-spacing:0.8px;margin-bottom:10px;">'
-         'Step 2 — Tag This Session (F1.3)</div></div>')
+         'Step 2 — Tag This Batch</div>'
+         '<div style="font-size:0.78rem;color:#7a8fa6;margin-bottom:10px;">'
+         'VTS Centre, date, scenario, language and training phase apply to every '
+         'session in this batch — they describe the exercise, not one file.</div></div>')
 
     col1, col2 = st.columns(2)
     with col1:
-        operator_id  = st.text_input("Operator ID", placeholder="e.g. OP-042",
-                                     value=session_meta_raw.get("operator_id", ""))
-        vts_centre   = st.text_input("VTS Centre",  placeholder="e.g. Tallinn VTS",
-                                     value=session_meta_raw.get("vessel_name", ""))
-        session_date = st.date_input("Session Date")
+        vts_centre   = st.text_input("VTS Centre", placeholder="e.g. Tallinn VTS",
+                                     key="batch_vts_centre")
+        session_date = st.date_input("Session Date", key="batch_session_date")
     with col2:
-        # Aligned 2026-08-25 to the five thematic areas in scenarios/. The old
-        # six (Port Approach / Traffic Organisation / SAR Operations /
-        # Pilotage / Emergency Response / General VHF Practice) did not include
-        # Ice Navigation or Port Movements at all, so sessions from those areas
-        # had to be mislabelled "General VHF Practice" and could not be
-        # filtered. Defined once in smcp_data/scenario_areas.py, keyed by the
-        # scenarios/ directory names, so the two cannot drift apart.
-        #
-        # Sessions stored before this date carry labels from the old list. The
-        # tag is free-form inside the payload jsonb and is only ever displayed,
-        # never looked up, so those sessions still render unchanged.
         from smcp_data.scenario_areas import SCENARIO_AREA_LABELS
-        scenario = st.selectbox("Scenario Type", SCENARIO_AREA_LABELS)
+        scenario = st.selectbox("Scenario Type", SCENARIO_AREA_LABELS, key="batch_scenario")
         language = st.selectbox("Language", [
-            "English", "Finnish", "Estonian", "Swedish", "Other"])
+            "English", "Finnish", "Estonian", "Swedish", "Other"], key="batch_language")
         training_phase = st.selectbox("Training Phase", [
             "Pre-assessment", "Module 1–3", "Module 4–6",
-            "Module 7 (Full Scenario)", "Post-assessment"])
+            "Module 7 (Full Scenario)", "Post-assessment"], key="batch_training_phase")
 
-    # ── Scoring scope ─────────────────────────────────────────────────────────
-    # In the scenario corpus the VESSEL side is a fixed, already-correct
-    # scripted prompt. Scoring it measures the script rather than the operator
-    # and dilutes the operator's compliance rate with turns they did not
-    # produce. Off by default so a session analysed today stays comparable with
-    # sessions already stored under the both-sides denominator.
+    html('<div style="margin:14px 36px 6px;">'
+         '<div style="font-size:0.75rem;font-weight:700;color:#94a3b8;'
+         'text-transform:uppercase;letter-spacing:0.8px;margin-bottom:6px;">'
+         'Step 3 — Operator ID Per File</div>'
+         '<div style="font-size:0.78rem;color:#7a8fa6;margin-bottom:6px;">'
+         'Each file is a different session and needs its own Operator ID — pre-filled '
+         'from the filename (or the file\'s own metadata sheet, for XLSX), edit as needed.</div></div>')
+    operator_ids = {}
+    for p in usable_files:
+        _default = p["session_meta_raw"].get("operator_id", "") or _default_operator_id_from_filename(p["fname"])
+        operator_ids[p["fname"]] = st.text_input(
+            f'Operator ID — {p["fname"]}', value=_default, key=f'batch_op_{p["fname"]}')
+
     html('<div style="margin:14px 36px 0;">'
          '<div style="font-size:0.75rem;font-weight:700;color:#94a3b8;'
          'text-transform:uppercase;letter-spacing:0.8px;margin-bottom:6px;">'
-         'Step 3 — Scoring Scope</div></div>')
+         'Step 4 — Scoring Scope</div></div>')
     vts_only = st.checkbox(
         "Score VTS turns only (vessel turns kept as unscored context)",
-        value=False,
-        key="upload_vts_only",
-        help="The vessel side of a scripted scenario is a fixed correct prompt. "
-             "Tick this to grade only the VTS operator's replies — vessel turns "
-             "still appear in the transcript but are excluded from every rate.",
+        value=False, key="batch_vts_only",
+        help="Applies to every session in this batch. The vessel side of a scripted "
+             "scenario is a fixed correct prompt — tick this to grade only the VTS "
+             "operator's replies.",
     )
     score_speakers = {"VTS"} if vts_only else None
 
-    # ── V1.1 identification standard ──────────────────────────────────────────
-    # Two defensible readings; see IDENTIFICATION_STANDARDS in
-    # smcp_analysis/checker.py for the gold-corpus evidence behind each.
-    # "corpus" is the default because V1.1's published F1 of 0.998 was measured
-    # under it — switching the default would leave every stored compliance_rate
-    # and every eval number describing a rule that is no longer running.
     id_standard = st.radio(
         "Identification standard (V1.1)",
         options=["corpus", "procedural"],
@@ -2334,152 +2669,91 @@ def page_upload_session():
             "corpus":     "Corpus coding standard — THIS IS required on every turn (default)",
             "procedural": "SMCP calling format — identification on the opening call and reply only",
         }[s],
-        index=0,
-        key="upload_id_standard",
-        help="The annotated corpus codes a missing THIS IS as a violation on every "
-             "turn, continuations included, and V1.1's 0.998 F1 was measured that "
-             "way. The procedural reading treats THIS IS as the calling format for "
-             "establishing contact and accepts addressee + calling station instead. "
-             "Results from the two are not comparable — the standard used is "
-             "recorded with the session.",
+        index=0, key="batch_id_standard",
+        help="Applies to every session in this batch. Results from the two standards "
+             "are not comparable — see the single-file uploader's help text for the "
+             "gold-corpus evidence behind each.",
     )
     if id_standard != "corpus":
         html('<div style="margin:4px 36px 12px;padding:10px 14px;border-radius:8px;'
              'background:rgba(38,167,223,0.08);border:1px solid rgba(38,167,223,0.35);'
-             'color:#26a7df;font-size:0.82rem;">&#9432; Non-default standard. '
-             'V1.1 results will not be comparable with sessions scored under the '
-             'corpus standard, or with the published precision/recall figures.</div>')
+             'color:#26a7df;font-size:0.82rem;">&#9432; Non-default standard applied to '
+             'the whole batch — not comparable with sessions scored under the corpus '
+             'standard.</div>')
 
     st.markdown("<div style='margin-bottom:14px;'></div>", unsafe_allow_html=True)
-    run_analysis = st.button("&#128269;  Analyse Session", key="upload_submit")
+    run_batch = st.button(f"&#128269;  Analyse All {len(usable_files)} Sessions",
+                          key="upload_batch_submit")
 
-    if run_analysis:
-        if not operator_id.strip():
+    if run_batch:
+        _missing = [p["fname"] for p in usable_files if not operator_ids[p["fname"]].strip()]
+        if _missing:
             html('<div style="margin:8px 0 12px;padding:10px 14px;border-radius:8px;'
                  'background:rgba(231,76,60,0.1);border:1px solid rgba(231,76,60,0.4);'
-                 'color:#e74c3c;font-size:0.85rem;">&#9888; Please enter an Operator ID.</div>')
+                 'color:#e74c3c;font-size:0.85rem;">&#9888; Please enter an Operator ID for: '
+                 + ", ".join(_missing) + '</div>')
         else:
-            with st.spinner("Analysing session against SMCP variables…"):
-                if sheets and len(sheets) > 1:
-                    theme_results = {t: analyse_utterances(rs, score_speakers=score_speakers,
-                                                           identification_standard=id_standard)
-                                     for t, rs in sheets.items()}
-                    all_utts  = [u for r in theme_results.values() for u in r["utterances"]]
-                    all_viols = [v for r in theme_results.values() for v in r["violations"]]
-                    # Rates here must use the same denominator the engine uses:
-                    # scored turns only. Counting context turns would understate
-                    # compliance by the size of the vessel side.
-                    scored_u  = [u for u in all_utts if u.get("scored", True)]
-                    total_u   = len(scored_u)
-                    context_u = len(all_utts) - total_u
-                    clean_u   = sum(1 for u in scored_u if not u["violations"])
-                    result = {
-                        "utterances":  all_utts,
-                        "violations":  all_viols,
-                        "ts_present":  any(r["ts_present"] for r in theme_results.values()),
-                        "ts_sorted":   any(r["ts_sorted"]  for r in theme_results.values()),
-                        "theme_results": theme_results,
+            batch_results = []
+            with st.spinner(f"Analysing {len(usable_files)} sessions against SMCP variables…"):
+                for p in usable_files:
+                    form_meta = {
+                        "operator_id":  operator_ids[p["fname"]].strip(),
+                        "vts_centre":   vts_centre.strip(),
+                        "session_date": session_date,
+                        "scenario":     scenario,
                         "identification_standard": id_standard,
-                        "speaker_filter": {
-                            "active":  bool(score_speakers),
-                            "roles":   list(score_speakers or []),
-                            "scored":  total_u,
-                            "context": context_u,
-                        },
-                        # 2026-08-24: this multi-sheet branch builds its own KPI
-                        # dict rather than using the engine's, so it has to carry
-                        # the check-level fields too — otherwise a multi-sheet
-                        # Excel upload silently falls back to the old
-                        # all-or-nothing number while .txt uploads show the new
-                        # one. Roll the per-sheet counts up.
-                        "kpi": {
-                            "check_compliance_rate": (
-                                round((sum(r["kpi"]["checks_run"] for r in theme_results.values())
-                                       - sum(r["kpi"]["checks_failed"] for r in theme_results.values()))
-                                      / sum(r["kpi"]["checks_run"] for r in theme_results.values()) * 100, 1)
-                                if sum(r["kpi"]["checks_run"] for r in theme_results.values()) else 0.0),
-                            "checks_run":    sum(r["kpi"]["checks_run"]    for r in theme_results.values()),
-                            "checks_passed": sum(r["kpi"]["checks_passed"] for r in theme_results.values()),
-                            "checks_failed": sum(r["kpi"]["checks_failed"] for r in theme_results.values()),
-                            "clean_turn_rate":  round(clean_u / total_u * 100, 1) if total_u else 0,
-                            "clean_utterances": clean_u,
-                            "compliance_rate":     round(clean_u / total_u * 100, 1) if total_u else 0,
-                            "total_utterances":    total_u,
-                            "context_utterances":  context_u,
-                            "total_violations":    len(all_viols),
-                            "critical_violations": sum(1 for v in all_viols if v["risk"] == "Critical"),
-                            "high_violations":     sum(1 for v in all_viols if v["risk"] == "High"),
-                            "advisory_violations": sum(1 for v in all_viols if v["risk"] == "Advisory"),
-                        },
-                        "theme_scores": {
-                            t: r["theme_scores"] for t, r in theme_results.items()
-                        },
+                        "vts_only_scoring":        bool(score_speakers),
+                        "language":     language,
+                        "training_phase": training_phase,
                     }
-                else:
-                    result = analyse_utterances(rows, score_speakers=score_speakers,
-                                                identification_standard=id_standard)
-                    result["theme_results"] = None
-
-            # A filter that matched nothing means the upload has no usable
-            # speaker labels — not a silent VTS. Say so instead of presenting a
-            # rate computed over zero turns.
-            _sf = result.get("speaker_filter", {})
-            if _sf.get("active") and _sf.get("scored", 0) == 0:
-                html('<div style="margin:8px 36px 12px;padding:10px 14px;border-radius:8px;'
-                     'background:rgba(243,156,18,0.1);border:1px solid rgba(243,156,18,0.4);'
-                     'color:#f39c12;font-size:0.85rem;">&#9888; <b>No VTS turns found.</b> '
-                     'VTS-only scoring was on, but no turn in this file carries a VTS '
-                     'speaker label, so nothing was scored. Check the speaker column, '
-                     'or untick <b>Score VTS turns only</b> to score every turn.</div>')
-
-            # ── ★ STORE RESULT IN SESSION STATE ───────────────────────────────
-            # Build the theme_scores dict (flatten multi-theme if needed)
-            if result.get("theme_results"):
-                # Average theme scores across sheets
-                from collections import defaultdict
-                ts_accum: dict = defaultdict(list)
-                for sheet_ts in result["theme_scores"].values():
-                    if isinstance(sheet_ts, dict):
-                        for k, v in sheet_ts.items():
-                            if v is not None:
-                                ts_accum[k].append(v)
-                flat_theme_scores = {
-                    k: round(sum(vs) / len(vs), 1) if vs else None
-                    for k, vs in ts_accum.items()
-                }
-            else:
-                flat_theme_scores = result.get("theme_scores", {})
-
-            result_for_build = dict(result, theme_scores=flat_theme_scores)
-
-            form_meta = {
-                "operator_id":  operator_id.strip(),
-                "vts_centre":   vts_centre.strip(),
-                "session_date": session_date,
-                "scenario":     scenario,
-                # Recorded per session so a stored result is always traceable to
-                # the standard that produced it. Sessions predating 2026-08-25
-                # have no such key — read with .get(..., "corpus"), which is what
-                # they were in fact scored under.
-                "identification_standard": id_standard,
-                "vts_only_scoring":        bool(score_speakers),
-                "language":     language,
-                "training_phase": training_phase,
-            }
-
-            session_data = _build_session_data(result_for_build, form_meta, fname)
-
-            # Save as the active loaded session
-            st.session_state.loaded_session = session_data
-
-            # ── Persist to disk (survives logout/refresh) ─────────────────────
-            session_store.save_session(session_data)
+                    try:
+                        session_data, warning = _analyse_and_save_session(
+                            p["rows"], p["sheets"], score_speakers, id_standard,
+                            form_meta, p["fname"])
+                        batch_results.append({
+                            "fname": p["fname"], "operator_id": form_meta["operator_id"],
+                            "session_data": session_data, "warning": warning, "error": None,
+                        })
+                    except Exception as e:
+                        batch_results.append({
+                            "fname": p["fname"], "operator_id": form_meta["operator_id"],
+                            "session_data": None, "warning": None, "error": str(e),
+                        })
 
             # ── Sync in-memory history from the updated disk index ────────────
             st.session_state.session_history = session_store.load_history()
-            # ── Auto-navigate to Session Report ─────────────────
-            st.session_state["_nav_goto"] = "📊  Session Report"
-            st.rerun()
+
+            n_ok   = sum(1 for r in batch_results if r["session_data"] is not None)
+            n_fail = len(batch_results) - n_ok
+            html(
+                '<div style="margin:16px 36px 12px;padding:14px 18px;border-radius:10px;'
+                'background:rgba(46,204,113,0.07);border:1px solid rgba(46,204,113,0.3);">'
+                f'<div style="font-size:0.9rem;font-weight:600;color:#2ecc71;">'
+                f'&#10003; {n_ok} of {len(batch_results)} sessions saved.'
+                + (f' {n_fail} failed — see below.' if n_fail else '')
+                + '</div></div>'
+            )
+
+            html('<div class="content-card" style="margin:0 36px 24px;">'
+                 '<div class="content-card-title">Batch Results</div>')
+            for r in batch_results:
+                cols = st.columns([3, 2, 2, 3, 1])
+                cols[0].write(r["fname"])
+                cols[1].write(r["operator_id"])
+                if r["session_data"] is not None:
+                    _cr = r["session_data"]["KPI_SUMMARY"]["compliance_rate"]
+                    cols[2].write(f'{_cr}%')
+                    cols[3].write(("⚠️ " + r["warning"]) if r["warning"] else "✅ Saved")
+                    if cols[4].button("View", key=f'batch_view_{r["fname"]}'):
+                        st.session_state.loaded_session = r["session_data"]
+                        st.session_state["_nav_goto"] = "📊  Session Report"
+                        st.rerun()
+                else:
+                    cols[2].write("—")
+                    cols[3].write(f'❌ {r["error"]}')
+                    cols[4].write("")
+            html('</div>')
+
     st.markdown('</div>', unsafe_allow_html=True)
 
 

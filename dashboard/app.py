@@ -127,6 +127,7 @@ def _build_session_data(result, meta, fname):
     st.session_state.loaded_session.
     """
     from datetime import datetime
+    import uuid
 
     raw_utts  = result["utterances"]
     raw_viols = result["violations"]
@@ -134,8 +135,18 @@ def _build_session_data(result, meta, fname):
     raw_themes = result.get("theme_scores", {}) or {}
 
     # ── Session identifiers ───────────────────────────────────────────────────
-    now         = datetime.now()
-    session_id  = f"SES-U{int(now.timestamp()) % 10000:04d}"
+    now = datetime.now()
+    # 2026-08-26 FIX: was f"SES-U{int(now.timestamp()) % 10000:04d}" —
+    # truncated to whole SECONDS. Fine for one manual upload at a time, but
+    # batch upload (added 2026-08-25) calls this once per file inside a tight
+    # for-loop, so two files analysed in the same wall-clock second got the
+    # IDENTICAL session_id. That produced two session_store history rows
+    # keyed by the same app_session_id, and the sidebar renders one
+    # st.button(key=f"hist_load_{rec['session_id']}") per history row —
+    # duplicate keys → StreamlitDuplicateElementKey, reproduced exactly by
+    # "analysing two scenarios" (two files) in one batch. uuid4 has no
+    # dependency on timing, so two calls a microsecond apart can't collide.
+    session_id   = f"SES-U{uuid.uuid4().hex[:8].upper()}"
     session_date = str(meta.get("session_date", now.date()))
     operator_id  = meta.get("operator_id", "Unknown") or "Unknown"
 
@@ -788,7 +799,12 @@ def render_sidebar():
                 'font-weight:700;color:#7a8fa6;text-transform:uppercase;letter-spacing:0.8px;">'
                 f'&#128195; Session History ({len(history)} of {session_store.MAX_HISTORY})</div>'
             )
-            for rec in history:                         # already newest-first from disk
+            # enumerate() index is folded into both button keys below as a
+            # defence-in-depth measure — belt-and-braces alongside the
+            # 2026-08-26 session_id uniqueness fix (see _build_session_data),
+            # so a duplicate session_id (e.g. from a session saved before that
+            # fix) degrades to two buttons instead of crashing the sidebar.
+            for _hist_idx, rec in enumerate(history):    # already newest-first from disk
                 rec_cr     = rec["compliance_rate"]
                 rec_col    = "#2ecc71" if rec_cr >= 85 else "#f39c12" if rec_cr >= 70 else "#e74c3c"
                 is_current = ls and ls["session_id"] == rec["session_id"]
@@ -816,7 +832,7 @@ def render_sidebar():
                     btn_label = "✓ Loaded" if is_current else "↩ Load"
                     if st.button(
                         btn_label,
-                        key=f"hist_load_{rec['session_id']}",
+                        key=f"hist_load_{rec['session_id']}_{_hist_idx}",
                         disabled=bool(is_current),
                         use_container_width=True,
                     ):
@@ -825,7 +841,7 @@ def render_sidebar():
                 with del_col:
                     if st.button(
                         "🗑",
-                        key=f"hist_del_{rec['session_id']}",
+                        key=f"hist_del_{rec['session_id']}_{_hist_idx}",
                         help="Remove this session",
                     ):
                         session_store.delete_session(rec["session_id"])

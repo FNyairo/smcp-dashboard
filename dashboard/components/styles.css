@@ -465,30 +465,36 @@ section[data-testid="stSidebar"] > div:first-child {
 
 /* ═══════════════════════════════════════════════════════════════════════
    MOBILE / RESPONSIVE  —  screens narrower than 768 px
-   On small screens the sidebar becomes a dismissible drawer:
-   • The collapse/expand button is restored so the user can toggle it
-   • Width lock is removed so it doesn't cover the content
-   • Main content fills the full screen when sidebar is closed
+   The sidebar is HIDDEN OUTRIGHT on mobile. All navigation and session
+   controls live in the in-page mobile nav (render_mobile_nav in app.py).
    ═══════════════════════════════════════════════════════════════════════ */
 @media (max-width: 768px) {
 
-    /* 2026-08-26 FIX — this block existed but did not work. Two bugs:
-       (1) `transform: unset` — transform is NOT an inherited property, so
-           `unset` computes to `initial`, i.e. `none`. That RE-APPLIED the
-           same desktop lock it was meant to release, so Streamlit's drawer
-           slide-in never took effect.
-       (2) `min-width: unset` (→ 0) + `width: auto` let the sidebar collapse
-           to zero width. Net result: a sidebar that is nominally "open" but
-           has no width and no toggle — the reported symptom.
-       Also: [data-testid="stSidebarCollapseButton"] is hidden globally at
-       the "permanently locked open" block above and was never restored here.
+    /* 2026-08-26, attempt 2. Attempt 1 tried to turn the sidebar into a
+       native dismissible drawer by un-hiding Streamlit's collapse/expand
+       controls and handing width/transform back with `revert`. It did not
+       work: the drawer opened but would NOT collapse again after tapping a
+       nav item, leaving the panel covering the content with no way back.
 
-       NOTE these selectors are Streamlit INTERNALS and drift between
-       releases (requirements.txt pins no version, so Cloud installs latest).
-       The mobile top-nav in app.py is the version-proof path; this block is
-       the nicer native experience when the selectors happen to be current.  */
+       That is not a tuning problem, it is structural. The drawer's open/
+       closed state lives inside Streamlit's own React state. There is no
+       public API to close it, and a Streamlit radio selection does not close
+       it the way a real mobile nav would. Any fix has to reach into
+       Streamlit's internals — the exact fragility that broke this twice.
 
-    /* Restore every sidebar toggle/expand control on mobile */
+       So: on mobile the sidebar is hidden completely and is not a drawer at
+       all. Nothing can be half-open, because nothing opens. Navigation and
+       session controls are rendered in the page body instead, using public
+       Streamlit widgets. The widgets INSIDE the hidden sidebar still exist
+       and still hold their state (nav_radio in particular), so hiding it
+       breaks no logic — it only removes an unusable UI.
+
+       If a future Streamlit release renames this one selector, the failure
+       mode is graceful: the sidebar reappears on mobile as it does today,
+       and the in-page nav keeps working regardless. */
+    section[data-testid="stSidebar"],
+    div[data-testid="stSidebar"],
+    [data-testid="stSidebarNav"],
     [data-testid="collapsedControl"],
     [data-testid="stSidebarCollapsedControl"],
     [data-testid="stSidebarCollapseButton"],
@@ -496,24 +502,11 @@ section[data-testid="stSidebar"] > div:first-child {
     button[kind="header"][aria-label*="Sidebar"],
     button[aria-label="Close sidebar"],
     button[aria-label="Collapse sidebar"] {
-        display: flex !important;
-        align-items: center;
-        justify-content: center;
-        visibility: visible !important;
-        opacity: 1 !important;
-        z-index: 1000000 !important;
-    }
-
-    /* Release the desktop width/transform lock properly. `revert` hands the
-       property back to Streamlit's own stylesheet, which is what drives the
-       drawer animation — unlike `unset`, which resets to the CSS initial
-       value and silently re-pins it. */
-    section[data-testid="stSidebar"],
-    section[data-testid="stSidebar"] > div:first-child {
-        min-width: revert !important;
-        width: revert !important;
-        max-width: 85vw !important;   /* never let the drawer cover the whole screen */
-        transform: revert !important;
+        display: none !important;
+        width: 0 !important;
+        min-width: 0 !important;
+        max-width: 0 !important;
+        visibility: hidden !important;
     }
 
     /* Make main content use the full viewport when sidebar is hidden */
@@ -566,30 +559,62 @@ section[data-testid="stSidebar"] > div:first-child {
    viewport width, so the choice of which nav to show has to happen in the
    browser.
    ═══════════════════════════════════════════════════════════════════════ */
-.mobile-nav-wrap { display: none; }
+/* The mobile nav is gated SERVER-SIDE by _is_mobile_client() in app.py, not
+   by a media query — see that function's docstring for why. So this block
+   only styles it; it never has to hide it. */
+.mobile-nav-wrap {
+    margin: 0 0 2px;
+    padding: 6px 10px 0;
+}
+.mobile-nav-wrap .mobile-nav-label {
+    font-size: 0.62rem;
+    font-weight: 700;
+    color: #26a7df;
+    text-transform: uppercase;
+    letter-spacing: 0.8px;
+    margin-bottom: 2px;
+}
 
+/* ═══════════════════════════════════════════════════════════════════════
+   HEADER SIGN-OUT  (2026-08-26)
+   The header bar is raw HTML and cannot hold a Streamlit widget, so the
+   Sign Out button is a separate right-aligned row rendered directly after
+   it. The negative top margin lifts it into the header band so it reads as
+   part of the bar rather than as a stray button floating beneath it.
+   ═══════════════════════════════════════════════════════════════════════ */
+.header-actions { height: 0; margin: 0; padding: 0; }
+
+.header-actions + div [data-testid="stButton"] > button,
+.header-actions ~ div [data-testid="stButton"] > button {
+    background: rgba(231,76,60,0.12) !important;
+    border: 1px solid rgba(231,76,60,0.45) !important;
+    color: #ff9b8f !important;
+    font-size: 0.76rem !important;
+    padding: 4px 10px !important;
+    border-radius: 8px !important;
+    white-space: nowrap;
+}
+.header-actions + div [data-testid="stButton"] > button:hover,
+.header-actions ~ div [data-testid="stButton"] > button:hover {
+    background: rgba(231,76,60,0.25) !important;
+    border-color: #e74c3c !important;
+    color: #ffffff !important;
+}
+/* Lift the row up into the header band (desktop only — on mobile the header
+   wraps to two lines and the overlap would collide with the badges). */
+@media (min-width: 769px) {
+    .header-actions + div {
+        margin-top: -62px !important;
+        margin-bottom: 18px !important;
+        padding-right: 18px !important;
+        position: relative;
+        z-index: 50;
+    }
+}
 @media (max-width: 768px) {
-    .mobile-nav-wrap {
-        display: block;
-        position: sticky;
-        top: 0;
-        z-index: 999999;
-        margin: 0 0 10px;
-        padding: 8px 10px 4px;
-        background: linear-gradient(180deg, #020d1a 0%, #04203f 100%);
-        border-bottom: 1px solid rgba(38,167,223,0.25);
+    .header-actions + div {
+        margin-top: 4px !important;
+        margin-bottom: 4px !important;
+        padding-right: 10px !important;
     }
-    .mobile-nav-wrap .mobile-nav-label {
-        font-size: 0.62rem;
-        font-weight: 700;
-        color: #26a7df;
-        text-transform: uppercase;
-        letter-spacing: 0.8px;
-        margin-bottom: 4px;
-    }
-    /* The selectbox itself is a normal Streamlit widget rendered immediately
-       after the wrapper div, so style it via the marker class on the parent
-       block rather than reaching into Streamlit's internals. */
-    .mobile-nav-active .stSelectbox { margin-bottom: 0 !important; }
-    .mobile-nav-active .stSelectbox label { display: none !important; }
 }

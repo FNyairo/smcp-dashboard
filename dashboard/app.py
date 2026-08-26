@@ -649,6 +649,25 @@ def render_gdpr_banner():
 # ═════════════════════════════════════════════════════════════════════════════
 # HEADER BAR
 # ═════════════════════════════════════════════════════════════════════════════
+def _do_sign_out():
+    """Single sign-out implementation, shared by every Sign Out control.
+
+    2026-08-26: there are now three entry points — the header (top right), the
+    sidebar footer (desktop), and the mobile nav's Session & Account panel.
+    Keeping the state-clearing in one place means a future addition to the
+    teardown (a new session_state key, say) cannot be applied to one button
+    and forgotten on the others, leaving a partially signed-out session.
+    """
+    st.session_state.authenticated   = not _auth_required
+    st.session_state.gdpr_accepted   = not _auth_required
+    st.session_state.auth_user       = None
+    st.session_state.current_user    = None
+    st.session_state.loaded_session  = None
+    st.session_state.session_history = []   # reloaded from storage on next login
+    st.session_state.pending_load_id = None
+    st.rerun()
+
+
 def render_header():
     ls = st.session_state.get("loaded_session")
     session_id_display = ls["session_id"] if ls else "#SES-0001"
@@ -687,6 +706,22 @@ def render_header():
         </div>
     </div>
     """)
+
+    # ── Sign Out, top right ───────────────────────────────────────────────────
+    # 2026-08-26: the only Sign Out control used to be at the very BOTTOM of
+    # the sidebar, below the session history, footer and visitor counter — on
+    # a long history list that is a long scroll, and on mobile the sidebar is
+    # hidden entirely, so it was unreachable. The bar above is raw HTML and
+    # cannot contain a Streamlit widget, so the button is rendered as its own
+    # right-aligned row directly beneath it and pulled up into the header band
+    # by CSS (.header-actions).
+    st.markdown('<div class="header-actions"></div>', unsafe_allow_html=True)
+    _, _out_col = st.columns([8, 1])
+    with _out_col:
+        if st.button("⎋ Sign Out", key="header_sign_out",
+                     use_container_width=True,
+                     help="End this session and return to the login screen"):
+            _do_sign_out()
 
 
 # ═════════════════════════════════════════════════════════════════════════════
@@ -882,16 +917,44 @@ def render_sidebar():
 
         html("<br>")
         if st.button("&#8251;  Sign Out", key="sign_out_btn"):
-            st.session_state.authenticated  = not _auth_required
-            st.session_state.gdpr_accepted  = not _auth_required
-            st.session_state.auth_user      = None
-            st.session_state.current_user   = None
-            st.session_state.loaded_session = None
-            st.session_state.session_history = []   # reloaded from storage on next login
-            st.session_state.pending_load_id = None
-            st.rerun()
+            _do_sign_out()
 
     return st.session_state.active_page
+
+
+def _is_mobile_client() -> bool:
+    """True when the request came from a phone-sized client.
+
+    2026-08-26. The mobile nav was originally rendered unconditionally and
+    hidden on desktop with a CSS media query. That works for a plain marker
+    div, but not for the Streamlit WIDGETS that follow it — the selectbox and
+    the Session & Account expander are their own DOM blocks, and hiding those
+    from CSS means guessing at Streamlit's block nesting with `:has()`
+    selectors. That is the same class of internals-guessing that has now
+    broken the mobile sidebar twice, so it is not used here.
+
+    Streamlit exposes no viewport width server-side, but it does expose the
+    request headers — this app already reads them for visitor tracking — and
+    the User-Agent is enough to answer "is this a phone".
+
+    Deliberately fails OPEN: on any error, or a User-Agent we cannot read, we
+    return True and render the in-page nav. An extra nav row on a desktop is
+    a cosmetic annoyance; a phone with no navigation at all is the bug this
+    whole change exists to fix.
+    """
+    try:
+        headers = st.context.headers if hasattr(st, "context") else {}
+        ua = (headers.get("User-Agent", "") or "").lower()
+    except Exception:
+        return True
+    if not ua:
+        return True
+    # iPad reports "Macintosh" in desktop-mode; it has room for the sidebar,
+    # so it is intentionally NOT treated as mobile here.
+    return any(tok in ua for tok in (
+        "iphone", "ipod", "android", "windows phone", "blackberry",
+        "opera mini", "mobile safari", "webos",
+    ))
 
 
 def render_mobile_nav(current_page: str):
@@ -917,6 +980,9 @@ def render_mobile_nav(current_page: str):
     owns that key, and setting it from two widgets in one run makes the two
     fight over which wins.
     """
+    if not _is_mobile_client():
+        return
+
     nav_labels = [f"{icon}  {label}" for label, icon in NAV_ITEMS.items()]
     try:
         _idx = list(NAV_ITEMS.keys()).index(current_page)
@@ -935,7 +1001,6 @@ def render_mobile_nav(current_page: str):
 
     html('<div class="mobile-nav-wrap">'
          '<div class="mobile-nav-label">&#9776; Navigate</div></div>')
-    st.markdown('<div class="mobile-nav-active"></div>', unsafe_allow_html=True)
 
     picked = st.selectbox(
         "Navigate", nav_labels, index=_idx,
@@ -946,6 +1011,43 @@ def render_mobile_nav(current_page: str):
         st.session_state["_nav_goto"] = picked
         st.session_state["_mobile_nav_last_page"] = picked_page
         st.rerun()
+
+    # ── Session & account controls ────────────────────────────────────────────
+    # These live in the sidebar on desktop, and the sidebar is display:none on
+    # mobile — so without this panel, a phone user could not load a past
+    # session, clear the current one, or sign out at all. Collapsed by default
+    # so it costs one line of vertical space until it is needed.
+    ls = st.session_state.get("loaded_session")
+    with st.expander("⚙️  Session & account", expanded=False):
+        if ls:
+            _cr = ls["KPI_SUMMARY"]["compliance_rate"]
+            st.caption(f'Loaded: **{ls["filename"]}** · {ls["session_id"]} · {_cr}%')
+            if st.button("✕  Clear Session", key="mobile_clear_session",
+                         use_container_width=True):
+                st.session_state.loaded_session = None
+                st.rerun()
+        else:
+            st.caption("No session loaded — sample data is shown.")
+
+        history = st.session_state.get("session_history") or []
+        if history:
+            st.caption("Recent sessions")
+            # Same index-suffixed key scheme as the sidebar history: guards
+            # against a duplicate session_id from a session stored before the
+            # 2026-08-26 uuid fix crashing the page with a duplicate widget key.
+            for _i, rec in enumerate(history[:8]):
+                _is_cur = bool(ls and ls["session_id"] == rec["session_id"])
+                if st.button(
+                    f'{"✓" if _is_cur else "↩"}  {rec["session_id"]} · {rec["compliance_rate"]}%',
+                    key=f'mobile_hist_{rec["session_id"]}_{_i}',
+                    disabled=_is_cur,
+                    use_container_width=True,
+                ):
+                    st.session_state.pending_load_id = rec["session_id"]
+                    st.rerun()
+
+        if st.button("⎋  Sign Out", key="mobile_sign_out", use_container_width=True):
+            _do_sign_out()
 
 
 # ═════════════════════════════════════════════════════════════════════════════

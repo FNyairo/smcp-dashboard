@@ -894,6 +894,60 @@ def render_sidebar():
     return st.session_state.active_page
 
 
+def render_mobile_nav(current_page: str):
+    """Mobile-only page selector, rendered at the top of the main content area.
+
+    2026-08-26. Why this exists alongside the sidebar: on phones the sidebar
+    was unreachable — no drawer, no toggle — because the mobile CSS block used
+    `transform: unset` (which computes to `none` for a non-inherited property,
+    re-pinning the very lock it meant to release) together with
+    `min-width: unset` / `width: auto`, collapsing the panel to zero width.
+    That CSS is fixed in styles.css, but it targets Streamlit's INTERNAL
+    data-testid names, and requirements.txt pins no Streamlit version — so a
+    future Cloud deploy can rename them and strip navigation off mobile again.
+
+    This selector depends only on our own `.mobile-nav-wrap` class and the
+    public st.selectbox API, so it cannot break that way. It is rendered
+    unconditionally and hidden on desktop by a CSS media query: Streamlit has
+    no server-side viewport width, so the show/hide decision must happen in
+    the browser, not here.
+
+    Navigation reuses the existing `_nav_goto` mechanism the Home cards
+    already use, rather than writing active_page directly — the sidebar radio
+    owns that key, and setting it from two widgets in one run makes the two
+    fight over which wins.
+    """
+    nav_labels = [f"{icon}  {label}" for label, icon in NAV_ITEMS.items()]
+    try:
+        _idx = list(NAV_ITEMS.keys()).index(current_page)
+    except ValueError:
+        _idx = 0
+
+    # If the page changed by any route OTHER than this selectbox — the sidebar
+    # radio, a Home card, or the post-upload auto-navigate — drop the widget
+    # key so the `index` below takes effect. Without this the selectbox still
+    # holds its stale value, the mismatch test at the bottom reads it as a
+    # fresh user pick, and the two navigation controls bounce the user back
+    # and forth in a rerun loop.
+    if st.session_state.get("_mobile_nav_last_page") != current_page:
+        st.session_state.pop("mobile_nav_select", None)
+        st.session_state["_mobile_nav_last_page"] = current_page
+
+    html('<div class="mobile-nav-wrap">'
+         '<div class="mobile-nav-label">&#9776; Navigate</div></div>')
+    st.markdown('<div class="mobile-nav-active"></div>', unsafe_allow_html=True)
+
+    picked = st.selectbox(
+        "Navigate", nav_labels, index=_idx,
+        key="mobile_nav_select", label_visibility="collapsed",
+    )
+    picked_page = picked.split("  ", 1)[1]
+    if picked_page != current_page:
+        st.session_state["_nav_goto"] = picked
+        st.session_state["_mobile_nav_last_page"] = picked_page
+        st.rerun()
+
+
 # ═════════════════════════════════════════════════════════════════════════════
 # HELPERS
 # ═════════════════════════════════════════════════════════════════════════════
@@ -1738,6 +1792,10 @@ def main():
     inject_css()
     render_header()
     page = render_sidebar()
+    # Mobile-only page selector — hidden on desktop by CSS. Must render AFTER
+    # render_sidebar() so it reads the settled active_page, and before the page
+    # body so it sits at the top of the scroll on a phone.
+    render_mobile_nav(page)
 
     # ── Visitor tracking ──────────────────────────────────────────────────────
     try:

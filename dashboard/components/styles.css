@@ -472,22 +472,48 @@ section[data-testid="stSidebar"] > div:first-child {
    ═══════════════════════════════════════════════════════════════════════ */
 @media (max-width: 768px) {
 
-    /* Restore the sidebar toggle button on mobile */
+    /* 2026-08-26 FIX — this block existed but did not work. Two bugs:
+       (1) `transform: unset` — transform is NOT an inherited property, so
+           `unset` computes to `initial`, i.e. `none`. That RE-APPLIED the
+           same desktop lock it was meant to release, so Streamlit's drawer
+           slide-in never took effect.
+       (2) `min-width: unset` (→ 0) + `width: auto` let the sidebar collapse
+           to zero width. Net result: a sidebar that is nominally "open" but
+           has no width and no toggle — the reported symptom.
+       Also: [data-testid="stSidebarCollapseButton"] is hidden globally at
+       the "permanently locked open" block above and was never restored here.
+
+       NOTE these selectors are Streamlit INTERNALS and drift between
+       releases (requirements.txt pins no version, so Cloud installs latest).
+       The mobile top-nav in app.py is the version-proof path; this block is
+       the nicer native experience when the selectors happen to be current.  */
+
+    /* Restore every sidebar toggle/expand control on mobile */
     [data-testid="collapsedControl"],
     [data-testid="stSidebarCollapsedControl"],
+    [data-testid="stSidebarCollapseButton"],
     button[kind="header"][aria-label*="sidebar"],
-    button[kind="header"][aria-label*="Sidebar"] {
+    button[kind="header"][aria-label*="Sidebar"],
+    button[aria-label="Close sidebar"],
+    button[aria-label="Collapse sidebar"] {
         display: flex !important;
         align-items: center;
         justify-content: center;
+        visibility: visible !important;
+        opacity: 1 !important;
+        z-index: 1000000 !important;
     }
 
-    /* Remove the width lock — let Streamlit manage drawer width */
+    /* Release the desktop width/transform lock properly. `revert` hands the
+       property back to Streamlit's own stylesheet, which is what drives the
+       drawer animation — unlike `unset`, which resets to the CSS initial
+       value and silently re-pins it. */
     section[data-testid="stSidebar"],
     section[data-testid="stSidebar"] > div:first-child {
-        min-width: unset !important;
-        width: auto !important;
-        transform: unset !important;
+        min-width: revert !important;
+        width: revert !important;
+        max-width: 85vw !important;   /* never let the drawer cover the whole screen */
+        transform: revert !important;
     }
 
     /* Make main content use the full viewport when sidebar is hidden */
@@ -526,4 +552,44 @@ section[data-testid="stSidebar"] > div:first-child {
         min-width: 80px !important;
         flex: 1 1 45% !important;
     }
+}
+
+/* ═══════════════════════════════════════════════════════════════════════
+   MOBILE TOP-NAV  (2026-08-26)
+   Version-proof fallback for sidebar navigation. The block above depends on
+   Streamlit's internal data-testid names, which drift between releases; this
+   one is driven by our own container class and Streamlit's PUBLIC selectbox
+   API, so a Streamlit upgrade cannot silently strip navigation off mobile.
+
+   Rendered unconditionally by render_mobile_nav() in app.py and hidden here
+   on desktop — a CSS-only show/hide, because Streamlit has no server-side
+   viewport width, so the choice of which nav to show has to happen in the
+   browser.
+   ═══════════════════════════════════════════════════════════════════════ */
+.mobile-nav-wrap { display: none; }
+
+@media (max-width: 768px) {
+    .mobile-nav-wrap {
+        display: block;
+        position: sticky;
+        top: 0;
+        z-index: 999999;
+        margin: 0 0 10px;
+        padding: 8px 10px 4px;
+        background: linear-gradient(180deg, #020d1a 0%, #04203f 100%);
+        border-bottom: 1px solid rgba(38,167,223,0.25);
+    }
+    .mobile-nav-wrap .mobile-nav-label {
+        font-size: 0.62rem;
+        font-weight: 700;
+        color: #26a7df;
+        text-transform: uppercase;
+        letter-spacing: 0.8px;
+        margin-bottom: 4px;
+    }
+    /* The selectbox itself is a normal Streamlit widget rendered immediately
+       after the wrapper div, so style it via the marker class on the parent
+       block rather than reaching into Streamlit's internals. */
+    .mobile-nav-active .stSelectbox { margin-bottom: 0 !important; }
+    .mobile-nav-active .stSelectbox label { display: none !important; }
 }

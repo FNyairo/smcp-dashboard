@@ -1,0 +1,65 @@
+{
+  "corpus": "Novia MSA exchanges",
+  "files": 103,
+  "turns": 632,
+  "phase1": {
+    "violations": 1609,
+    "critical": 608,
+    "clean": 1,
+    "rules": 11
+  },
+  "phase2": {
+    "violations": 1484,
+    "critical": 107,
+    "clean": 72,
+    "rules": 37,
+    "escalated_sessions": 95,
+    "inert_nodes": [
+      "R8",
+      "R9",
+      "R27"
+    ]
+  },
+  "by_rule": {
+    "phase1": {
+      "V1.1": 608,
+      "V2.5": 447,
+      "V4.2": 339,
+      "V2.7": 107,
+      "V4.3": 58,
+      "V2.1": 30,
+      "V3.1": 13,
+      "V5.2": 4,
+      "V5.3": 3
+    },
+    "phase2": {
+      "R2": 94,
+      "R3": 120,
+      "R36": 373,
+      "R22": 294,
+      "R31": 62,
+      "R1": 8,
+      "R15": 263,
+      "R18": 52,
+      "R5": 35,
+      "R12": 23,
+      "R6": 37,
+      "R16": 14,
+      "R20": 30,
+      "R29": 8,
+      "R37": 24,
+      "R11": 5,
+      "R10": 7,
+      "R26": 4,
+      "R30": 27,
+      "R25": 3,
+      "R19": 1
+    }
+  },
+  "caveats": [
+    "corpus has 0 INSTRUCTION-marked turns; R23/R24 cannot fire",
+    "R8/R9/R27 inert pending semantic layer",
+    "V1.1 608->94 reflects a standards change, not accuracy",
+    "not the 2238-turn annotated corpus; that file is absent"
+  ]
+}

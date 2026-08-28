@@ -1927,7 +1927,9 @@ def main():
 
 def _save_practice_session(sc, role, role_label, history):
     """Build a session_data dict from completed practice exchanges and save it."""
-    from analysis.smcp_checker import analyse_utterances as _au
+    # 2026-08-28 MIGRATION: engine selected by ENGINE_MODE (default phase2).
+    # Same signature and return shape; see smcp_analysis/dashboard_bridge.py.
+    from smcp_analysis.dashboard_bridge import analyse_utterances as _au
     import datetime
 
     utterances_raw = [
@@ -1977,7 +1979,8 @@ def _render_practice_body():
     in the list.
     """
     from smcp_data.scenarios import SCENARIOS, SCENARIO_MAP
-    from analysis.smcp_checker import analyse_utterances
+    # 2026-08-28 MIGRATION: see smcp_analysis/dashboard_bridge.py
+    from smcp_analysis.dashboard_bridge import analyse_utterances
 
     # ── Practice-specific session state defaults ──────────────────────────────
     for _k, _v in {
@@ -2417,7 +2420,10 @@ def _analyse_and_save_session(rows, sheets, score_speakers, id_standard, form_me
     in this file (None otherwise); the caller decides how to render it, since
     the single-file and batch flows show it differently.
     """
-    from analysis.smcp_checker import analyse_utterances
+    # 2026-08-28 MIGRATION: ENGINE_MODE picks the engine (default phase2).
+    # Phase 1 remains reachable with ENGINE_MODE=phase1 — see
+    # smcp_analysis/compliance_adapter.py for the rollback path.
+    from smcp_analysis.dashboard_bridge import analyse_utterances
 
     if sheets and len(sheets) > 1:
         theme_results = {t: analyse_utterances(rs, score_speakers=score_speakers,
@@ -2693,6 +2699,24 @@ def page_upload_session():
                  'V1.1 results will not be comparable with sessions scored under the '
                  'corpus standard, or with the published precision/recall figures.</div>')
 
+        # 2026-08-28 MIGRATION. Under the Phase 2 graph engine this control has no
+        # effect: R2 implements the PROCEDURAL reading unconditionally and the
+        # graph engine has no corpus mode. Saying so is the point — a toggle that
+        # silently does nothing would let an instructor believe a session was
+        # scored under a standard that was never applied, and that standard is
+        # recorded on the stored session. The bridge reports what actually ran via
+        # standard_effective; this warns before the run rather than after.
+        from smcp_analysis.dashboard_bridge import active_mode as _engine_mode
+        if _engine_mode() != "phase1":
+            html('<div style="margin:4px 36px 12px;padding:10px 14px;border-radius:8px;'
+                 'background:rgba(243,156,18,0.10);border:1px solid rgba(243,156,18,0.40);'
+                 'color:#f39c12;font-size:0.82rem;">&#9888; <b>Phase 2 engine active.</b> '
+                 'Identification is assessed on the opening call only (the SMCP '
+                 'procedural reading). The corpus standard &mdash; THIS IS on every '
+                 'turn &mdash; is not available in this engine, so this session is '
+                 'recorded as <b>procedural</b> whatever is selected above. Set '
+                 '<code>ENGINE_MODE=phase1</code> to score under the corpus standard.'
+                 '</div>')
         st.markdown("<div style='margin-bottom:14px;'></div>", unsafe_allow_html=True)
         run_analysis = st.button("&#128269;  Analyse Session", key="upload_submit")
 
@@ -2857,6 +2881,22 @@ def page_upload_session():
              'the whole batch — not comparable with sessions scored under the corpus '
              'standard.</div>')
 
+    # 2026-08-28 MIGRATION. Applies to the whole batch. Under the Phase 2
+    # graph engine this control has no effect: R2 implements the PROCEDURAL
+    # reading unconditionally and the graph engine has no corpus mode. A toggle
+    # that silently does nothing would let an instructor believe these sessions
+    # were scored under a standard that was never applied — and the standard is
+    # recorded on every stored session.
+    from smcp_analysis.dashboard_bridge import active_mode as _engine_mode
+    if _engine_mode() != "phase1":
+        html('<div style="margin:4px 36px 12px;padding:10px 14px;border-radius:8px;'
+             'background:rgba(243,156,18,0.10);border:1px solid rgba(243,156,18,0.40);'
+             'color:#f39c12;font-size:0.82rem;">&#9888; <b>Phase 2 engine active.</b> '
+             'Identification is assessed on the opening call only (the SMCP '
+             'procedural reading). Every session in this batch is recorded as '
+             '<b>procedural</b> whatever is selected above. Set '
+             '<code>ENGINE_MODE=phase1</code> to score under the corpus standard.'
+             '</div>')
     st.markdown("<div style='margin-bottom:14px;'></div>", unsafe_allow_html=True)
     run_batch = st.button(f"&#128269;  Analyse All {len(usable_files)} Sessions",
                           key="upload_batch_submit")

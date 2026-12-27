@@ -26,6 +26,37 @@ SPEAKER_LABEL_RE = re.compile(
 )
 
 
+# "VESSEL (M/V BLUE STAR):" alone on its line: the words follow underneath.
+_BLOCK_HEADER_RE = re.compile(r"^\s*([A-Za-z][A-Za-z0-9 .]{0,22}?)\s*(?:\([^)]*\))?\s*:\s*$")
+
+
+def parse_transcript_text(content: str) -> list[dict]:
+    """Plain-text transcript -> [{"speaker"?, "utterance"}].
+
+    Two layouts are read. One turn per line ("VTS: ..."), and blocks, where a
+    label stands alone and the turn runs over the following lines until a blank
+    line or the next such label. Inside a block nothing is taken for a speaker
+    label, so "INFORMATION: no reported traffic" stays part of what was said.
+    """
+    rows: list[dict] = []
+    block = None
+    for raw in content.splitlines():
+        line = raw.strip()
+        header = _BLOCK_HEADER_RE.match(line)
+        if header:
+            block = {"speaker": header.group(1).strip().upper(), "utterance": ""}
+            rows.append(block)
+        elif not line:
+            block = None
+        elif block is not None:
+            block["utterance"] = f'{block["utterance"]} {line}'.strip()
+        else:
+            speaker, utterance = split_speaker_label(line)
+            rows.append({"speaker": speaker, "utterance": utterance} if speaker
+                        else {"utterance": utterance})
+    return [r for r in rows if r["utterance"]]
+
+
 def split_speaker_label(text: str) -> tuple[str, str]:
     """Text-format speaker parsing (NOT audio speaker recognition).
 

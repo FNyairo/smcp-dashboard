@@ -1,0 +1,9 @@
+# Local speech pipeline (Whisper large-v3 + speaker diarization).
+# Installed into the project's own .venv, NOT the dashboard's environment:
+#   python -m venv .venv
+#   .venv\Scripts\python -m pip install -r requirements-audio.txt
+# Models download on the first recording (about 3 GB) and are then used offline.
+faster-whisper==1.2.1
+onnxruntime
+# faster-whisper 1.2.1 passes av.open(metadata_errors=...), removed in later PyAV.
+av<17

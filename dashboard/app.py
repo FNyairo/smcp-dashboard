@@ -6,6 +6,29 @@ import streamlit as st
 import plotly.graph_objects as go
 import plotly.express as px
 import pandas as pd
+
+
+def _reload_after_update() -> None:
+    """Streamlit Cloud swaps the files under a running server. Python keeps the old
+    modules in memory, and the new page then fails with an ImportError (2026-07 and
+    2026-12-27). When this project's files have changed, forget the old modules."""
+    root = Path(__file__).resolve().parent.parent
+    ours = ("smcp_analysis", "components", "data", "smcp_data", "analysis")
+    stamp = max((p.stat().st_mtime_ns, str(p)) for d in (root / "smcp_analysis", root / "dashboard")
+                for p in d.rglob("*") if p.suffix in (".py", ".json") and "sessions" not in p.parts)
+    before = getattr(sys, "_smcp_files", None)
+    sys._smcp_files = stamp
+    if before == stamp:
+        return
+    stale = [n for n in list(sys.modules) if n.split(".")[0] in ours]
+    if stale:
+        for name in stale:
+            sys.modules.pop(name, None)
+        st.cache_resource.clear()
+        st.cache_data.clear()
+
+
+_reload_after_update()
 from components.loader import inject_css, inject_login_css, html
 from data import session_store
 from data import visitor_tracker

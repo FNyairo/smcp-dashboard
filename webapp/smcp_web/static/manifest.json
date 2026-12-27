@@ -1,0 +1,27 @@
+{
+ "name": "SMCP Compliance Dashboard",
+ "short_name": "SMCP",
+ "start_url": "/",
+ "display": "standalone",
+ "background_color": "#eef7ff",
+ "theme_color": "#0a6fd1",
+ "description": "Checks VHF radio communication against the IMO Standard Marine Communication Phrases.",
+ "icons": [
+  {
+   "src": "/icon-192.png",
+   "sizes": "192x192",
+   "type": "image/png"
+  },
+  {
+   "src": "/icon-512.png",
+   "sizes": "512x512",
+   "type": "image/png"
+  },
+  {
+   "src": "/icon-512.png",
+   "sizes": "512x512",
+   "type": "image/png",
+   "purpose": "maskable"
+  }
+ ]
+}

@@ -46,7 +46,9 @@ def create_app(cfg: Optional[Settings] = None, run=t.transcribe) -> FastAPI:
         r.headers["Content-Security-Policy"] = ("default-src 'self'; style-src 'self' 'unsafe-inline'; "
                                                 "frame-ancestors 'none'; base-uri 'none'; form-action 'self'")
         r.headers["X-Content-Type-Options"] = "nosniff"
-        r.headers["Referrer-Policy"] = "no-referrer"
+        # Not no-referrer: some hosts' firewalls refuse a file upload that does not name the page it came
+        # from. Other websites still learn nothing, and an invitation (after the #) is never part of it.
+        r.headers["Referrer-Policy"] = "same-origin"
         if cfg.public_url:
             r.headers["Strict-Transport-Security"] = "max-age=31536000"
         if request.url.path.startswith("/api/"):

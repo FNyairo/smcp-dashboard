@@ -1,0 +1,12 @@
+.env
+data/
+__pycache__/
+*.db
+*.csv
+*.xlsx
+*.docx
+*.wav
+*.mp3
+*.m4a
+*.flac
+*.ogg

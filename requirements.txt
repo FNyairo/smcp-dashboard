@@ -1,0 +1,9 @@
+fastapi==0.168.5
+uvicorn==0.55.0
+SQLAlchemy==2.1.10
+pydantic==2.13.5
+python-multipart==0.0.36
+httpx==0.29.0
+openpyxl==3.1.5
+python-docx==1.2.0
+a2wsgi==1.10.11

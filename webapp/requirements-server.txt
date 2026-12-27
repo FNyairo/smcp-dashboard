@@ -1,0 +1,2 @@
+# On the server only
+psycopg[binary]==3.3.11

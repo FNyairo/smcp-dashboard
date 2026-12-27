@@ -49,6 +49,7 @@ if _ROOT not in sys.path:
 from smcp_analysis.data_model import RiskTier, RuleType, Session, Turn      # noqa: E402
 from smcp_analysis.graph_engine import GraphEngine                          # noqa: E402
 from smcp_analysis.preprocessor.exchange_segmenter import TranscriptToSession  # noqa: E402
+from smcp_analysis.text_parsing import parse_transcript_text               # noqa: E402
 
 # Phase 1 engine. Imported lazily-ish so a harness run still works (graph-only)
 # if the legacy module is ever removed.
@@ -132,19 +133,10 @@ def load_transcript(path: str) -> Tuple[str, List[dict]]:
     "[SPEAKER] text". Both views come from one parse so the two engines
     genuinely see the same turns — the comparison is worthless otherwise.
     """
-    lines, rows = [], []
     with open(path, encoding="utf-8", errors="replace") as fh:
-        for raw in fh:
-            raw = raw.strip()
-            if not raw or ":" not in raw:
-                continue
-            speaker, _, body = raw.partition(":")
-            speaker, body = speaker.strip(), body.strip()
-            if not body:
-                continue
-            lines.append(f"[{speaker}] {body}")
-            rows.append({"speaker": speaker, "utterance": body})
-    return "\n".join(lines), rows
+        rows = [{"speaker": r.get("speaker", "UNKNOWN"), "utterance": r["utterance"]}
+                for r in parse_transcript_text(fh.read())]
+    return "\n".join(f"[{r['speaker']}] {r['utterance']}" for r in rows), rows
 
 
 # ── instrumented graph run ──────────────────────────────────────────────────

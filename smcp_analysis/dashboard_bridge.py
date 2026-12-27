@@ -55,19 +55,27 @@ def run_sync(coro):
         return pool.submit(asyncio.run, coro).result()
 
 
-def rows_to_transcript(rows: Iterable[Dict[str, Any]]) -> str:
-    """Row dicts -> "[speaker] utterance" lines for the Phase 2 segmenter."""
-    lines: List[str] = []
+def _usable_rows(rows: Iterable[Dict[str, Any]]) -> List[Dict[str, str]]:
+    """The rows that carry an utterance, one line of text each."""
+    out: List[Dict[str, str]] = []
     for r in rows:
-        text = str(
+        text = " ".join(str(
             r.get("utterance") or r.get("text") or
             r.get("message") or r.get("transcript") or ""
-        ).strip()
-        if not text:
-            continue
-        speaker = str(r.get("speaker", "") or "UNKNOWN").strip() or "UNKNOWN"
-        lines.append(f"[{speaker}] {text}")
-    return "\n".join(lines)
+        ).split())
+        if text:
+            out.append({
+                "speaker": str(r.get("speaker", "") or "").strip() or "UNKNOWN",
+                "utterance": text,
+                "timestamp": str(r.get("timestamp") or r.get("time")
+                                 or r.get("ts") or "").strip(),
+            })
+    return out
+
+
+def rows_to_transcript(rows: Iterable[Dict[str, Any]]) -> str:
+    """Row dicts -> "[speaker] utterance" lines for the Phase 2 segmenter."""
+    return "\n".join(f"[{r['speaker']}] {r['utterance']}" for r in _usable_rows(rows))
 
 
 def analyse_utterances(rows,
@@ -100,6 +108,8 @@ def analyse_utterances(rows,
         result = run_sync(adapter.analyze(
             rows_to_transcript(rows),
             score_speakers=score_speakers,
+            # One per transcript line, in order, so every finding can say when.
+            timestamps=[r["timestamp"] for r in _usable_rows(rows)],
         ))
         # R2 is procedural-only; see module docstring. Recording what actually
         # ran matters more than honouring a request the engine cannot meet.
@@ -114,6 +124,7 @@ def analyse_utterances(rows,
         "standard_requested": identification_standard,
         "standard_honoured": standard_effective == identification_standard,
         "escalated": result.escalated,
+        "alerts": result.diagnostics.get("alerts", []),
         "diagnostics": result.diagnostics,
     })
     return out

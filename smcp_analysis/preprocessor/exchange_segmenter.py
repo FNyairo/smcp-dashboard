@@ -185,6 +185,12 @@ class ExchangeSegmenter:
             # Recorded as incomplete rather than quietly marked complete, so
             # Completeness (R36) can see it for what it is.
             current.is_complete = False
+            # The last transmission closes the exchange even though nobody said
+            # OUT; that omission is what R4 checks, and it could never fire while
+            # only turns already ending in OUT were marked. A last turn ending in
+            # OVER still expects a reply: a cut recording, not a missing OUT.
+            last = current.turns[-1]
+            last.is_closing_turn = not self.over_pattern.search(last.content)
             exchanges.append(current)
 
         return exchanges

@@ -239,14 +239,15 @@ class SessionStore:
         own id scheme, alongside the lean columns every caller gets.
         """
         kpi = analysis.get("kpi", {})
+        rate = analysis.get("compliance_rate", kpi.get("compliance_rate", 0.0))
         record = {
             "source": source,
             "operator_id": operator_id,
             "transcript": transcript,
             "total_utterances": int(
                 analysis.get("total_utterances", kpi.get("total_utterances", 0))),
-            "compliance_rate": float(
-                analysis.get("compliance_rate", kpi.get("compliance_rate", 0.0))),
+            # None = escalated, not scored. Stored as NULL, never as 0.
+            "compliance_rate": (None if rate is None else float(rate)),
             "violation_counts": analysis.get("counts", {}),
             "violations": analysis.get("violations", []),
             "engine_version": engine_version,

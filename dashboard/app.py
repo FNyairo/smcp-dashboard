@@ -36,6 +36,7 @@ from smcp_analysis import auth as smcp_auth  # noqa: E402
 # 2026-07: shared with mvp/app.py (HANDOVER.md "borrow from main" #2) — moved
 # to smcp_analysis/text_parsing.py so both apps use the same parser instead
 # of maintaining two copies of the same regex.
+from smcp_analysis.text_parsing import parse_transcript_text  # noqa: E402
 from smcp_analysis.text_parsing import split_speaker_label as _split_speaker_label  # noqa: E402
 
 
@@ -62,7 +63,12 @@ html('<meta name="viewport" content="width=device-width, initial-scale=1.0">')
 # configured (session_store.backend() == "supabase") — the local SQLite
 # fallback stays open so the dashboard is still testable offline, same
 # convention as mvp/app.py.
-_auth_required = session_store.backend() == "supabase"
+try:
+    _auth_required = session_store.backend() == "supabase"
+except session_store.StorageError:
+    st.error("The sign-in service cannot be reached, so the dashboard is closed for now. "
+             "Try again in a few minutes. If this continues, the Supabase project may be paused.")
+    st.stop()
 _defaults = {
     "authenticated":  not _auth_required,
     "gdpr_accepted":  not _auth_required,
@@ -164,7 +170,8 @@ def _build_session_data(result, meta, fname):
             }
             for v in u["violations"]
         ]
-        ts = u.get("timestamp", "") or f"00:{i // 60:02d}:{i % 60:02d}"
+        # No time in the upload: say which turn it was, never invent a clock time.
+        ts = u.get("timestamp", "") or f"Turn {i + 1}"
         scored = u.get("scored", True)
         UTTERANCES.append({
             "id":        f"U{i + 1:02d}",
@@ -182,7 +189,7 @@ def _build_session_data(result, meta, fname):
     # ── VIOLATIONS (flat list) ────────────────────────────────────────────────
     VIOLATIONS = []
     for i, u in enumerate(raw_utts):
-        ts = u.get("timestamp", "") or ""
+        ts = u.get("timestamp", "") or f"Turn {i + 1}"
         for v in u["violations"]:
             VIOLATIONS.append({
                 "utterance_id":   f"U{i + 1:02d}",
@@ -212,8 +219,14 @@ def _build_session_data(result, meta, fname):
         d = v.get("domain", "Traffic Organisation")
         if d in penalty:
             penalty[d] += weights.get(v["risk"], 1)
+    # Escalated sessions are not scored, and a domain or theme no working check
+    # belongs to has no score either. Both are None, shown as "—", never 100%.
+    escalated = bool(result.get("escalated"))
+    cells = {tuple(c) for c in result.get("diagnostics", {}).get("judged_cells", [])}
+    judged_domains = {d for _, d in cells} if cells else set(ALL_DOMAINS)
     DOMAIN_SCORES = {
-        d: round(max(30.0, 100.0 - (penalty[d] / n * 33.3)), 1)
+        d: (None if escalated or d not in judged_domains
+            else round(max(30.0, 100.0 - (penalty[d] / n * 33.3)), 1))
         for d in ALL_DOMAINS
     }
 
@@ -223,10 +236,7 @@ def _build_session_data(result, meta, fname):
         "Unrecommended Practices", "Prowords & Preventing Ambiguity",
         "Communication Codes", "Communication Style",
     ]
-    THEME_SCORES = {
-        t: (raw_themes[t] if raw_themes.get(t) is not None else 100.0)
-        for t in ALL_THEMES
-    }
+    THEME_SCORES = {t: raw_themes.get(t) for t in ALL_THEMES}
 
     # ── HEATMAP_DATA ──────────────────────────────────────────────────────────
     DOMAIN_ABBREV = {
@@ -236,17 +246,19 @@ def _build_session_data(result, meta, fname):
         "Emergency Response":        "Emergency Resp.",
         "Coordinated SAR Operations":"SAR Ops.",
     }
-    try:
-        from analysis.smcp_checker import RULES
-        exercisable = {(r["theme"], r["domain"]) for r in RULES}
-    except Exception:
-        exercisable = set()
+    exercisable = cells
+    if not cells:                       # Phase 1 engine: its own rule table
+        try:
+            from analysis.smcp_checker import RULES
+            exercisable = {(r["theme"], r["domain"]) for r in RULES}
+        except Exception:
+            exercisable = set()
 
     matrix = []
     for theme in ALL_THEMES:
         row = []
         for domain in ALL_DOMAINS:
-            if (theme, domain) not in exercisable:
+            if escalated or (theme, domain) not in exercisable:
                 row.append(None)
             else:
                 matching = [
@@ -281,7 +293,10 @@ def _build_session_data(result, meta, fname):
         "compliance_rate":     cr,
         "compliance_delta":    (f"{checks_pass} of {checks_run} checks passed"
                                 if checks_run else "Uploaded session"),
-        "compliance_dir":      "up" if cr >= 80 else "down",
+        "scoring_status":      "escalated" if escalated else "scored",
+        "checks_not_evaluable": raw_kpi.get("checks_not_evaluable", 0),
+        "checks_errored":      raw_kpi.get("checks_errored", 0),
+        "compliance_dir":      ("neutral" if cr is None else "up" if cr >= 80 else "down"),
         "clean_turns":         f"{clean_utt} / {total_utt}",
         "clean_turns_delta":   "turns with no deviation",
         "clean_turns_dir":     "up" if clean_utt == total_utt else "down",
@@ -301,12 +316,6 @@ def _build_session_data(result, meta, fname):
         "domains_affected":    f"{domains_hit} / 5",
         "domains_delta":       f"{domains_hit} domains",
         "domains_dir":         "up",
-        # Five master metrics (derived from theme/domain scores)
-        "FA": THEME_SCORES.get("Message Structure", 80.0),
-        "IA": THEME_SCORES.get("Message Markers", 80.0),
-        "UQ": THEME_SCORES.get("Unrecommended Practices", 88.0),
-        "LC": THEME_SCORES.get("Sentence Structure", 80.0),
-        "CA": round(sum(DOMAIN_SCORES.values()) / len(DOMAIN_SCORES), 1),
     }
 
     # ── SESSION_META ──────────────────────────────────────────────────────────
@@ -320,13 +329,17 @@ def _build_session_data(result, meta, fname):
         "vessel_type":  "—",
         "scenario":     meta.get("scenario", "VHF Practice"),
         "channel":      "—",
-        "duration_min": len(raw_utts),
+        "duration_min": None,
+        "source":       meta.get("source", "transcript"),
+        "asr":          meta.get("asr"),
         "start_time":   (raw_utts[0].get("timestamp", "00:00:00")
                          if raw_utts else "00:00:00"),
     }
 
-    # ── SESSION_TREND (append to historical base, replace last slot) ───────────
-    SESSION_TREND = list(_SAMPLE_SESSION_TREND[:-1]) + [{
+    # ── Trend entries: THIS session only. The Trend tab assembles the line from
+    # the operator's other stored sessions (_operator_trend); until 2026-12-24
+    # it was padded with the demo operator's figures, which read as real history.
+    SESSION_TREND = [{
         "session":    session_id,
         "date":       session_date,
         "compliance": cr,
@@ -336,14 +349,10 @@ def _build_session_data(result, meta, fname):
     }]
 
     # ── THEME_TREND ───────────────────────────────────────────────────────────
-    THEME_TREND = list(_SAMPLE_THEME_TREND[:-1]) + [
-        {"session": session_id, **THEME_SCORES}
-    ]
+    THEME_TREND = [{"session": session_id, **THEME_SCORES}]
 
     # ── DOMAIN_TREND ─────────────────────────────────────────────────────────
-    DOMAIN_TREND = list(_SAMPLE_DOMAIN_TREND[:-1]) + [
-        {"session": session_id, "date": session_date, **DOMAIN_SCORES}
-    ]
+    DOMAIN_TREND = [{"session": session_id, "date": session_date, **DOMAIN_SCORES}]
 
     # ── VIOLATION_FREQUENCY ───────────────────────────────────────────────────
     freq: dict = {}
@@ -358,7 +367,6 @@ def _build_session_data(result, meta, fname):
     VIOLATION_FREQUENCY = sorted(freq.values(), key=lambda x: -x["count"])
 
     # ── SCORECARD ─────────────────────────────────────────────────────────────
-    prev_compliance = _SAMPLE_SESSION_TREND[-1]["compliance"]
     risk_order_map  = {"Critical": 0, "High": 1, "Advisory": 2}
     top_gaps = sorted(
         VIOLATION_FREQUENCY,
@@ -369,19 +377,8 @@ def _build_session_data(result, meta, fname):
 
     SCORECARD = {
         "operator":            operator_id,
-        "sessions_total":      len(_SAMPLE_SESSION_TREND),
-        "sessions_this_month": 1,
         "overall_compliance":  cr,
-        "prev_compliance":     prev_compliance,
-        "trend_direction":     "up" if cr >= prev_compliance else "down",
         "top_gaps":            top_gaps,
-        "metrics": {
-            "FA": {"label": "Format Accuracy",        "current": KPI_SUMMARY["FA"], "prev": 76.0},
-            "IA": {"label": "Information Accuracy",   "current": KPI_SUMMARY["IA"], "prev": 80.0},
-            "UQ": {"label": "Uniqueness",             "current": KPI_SUMMARY["UQ"], "prev": 86.0},
-            "LC": {"label": "Logical Coherence",      "current": KPI_SUMMARY["LC"], "prev": 73.0},
-            "CA": {"label": "Communication Accuracy", "current": KPI_SUMMARY["CA"], "prev": 78.0},
-        },
     }
 
     # ── TRAINING_PLAN ─────────────────────────────────────────────────────────
@@ -447,6 +444,7 @@ def _build_session_data(result, meta, fname):
         },
     }
 
+    names = {v["variable_id"]: v["description"] for v in raw_viols}
     seen_vars: list = []
     TRAINING_PLAN   = []
     sorted_vf = sorted(
@@ -458,7 +456,7 @@ def _build_session_data(result, meta, fname):
         if vid in seen_vars:
             continue
         seen_vars.append(vid)
-        mod = _TRAINING_MODULES.get(vid, {
+        mod = _TRAINING_MODULES.get(GRAPH_TO_RULE.get(vid, vid), {
             "module":  f"SMCP Review — {vf['theme']}",
             "section": f"§ {vid}",
             "action":  f"Review SMCP compliance for {vf['theme']} ({vid}).",
@@ -466,7 +464,7 @@ def _build_session_data(result, meta, fname):
         })
         TRAINING_PLAN.append({
             "variable_id":  vid,
-            "label":        f"{vf['theme']} violation ({vid})",
+            "label":        f"{names.get(vid, vf['theme'])} ({vid})",
             "theme":        vf["theme"],
             "risk":         vf["risk"],
             "module":       mod["module"],
@@ -490,6 +488,16 @@ def _build_session_data(result, meta, fname):
         "VIOLATION_FREQUENCY": VIOLATION_FREQUENCY,
         "SCORECARD":           SCORECARD,
         "TRAINING_PLAN":       TRAINING_PLAN,
+        "ALERTS":              result.get("alerts", []),
+        "ENGINE": {
+            "name":            result.get("engine", ""),
+            "version":         result.get("engine_version", ""),
+            "critical_policy": result.get("diagnostics", {}).get("critical_policy", ""),
+            "not_evaluable":   result.get("diagnostics", {}).get("not_evaluable", {}),
+            "errors":          result.get("diagnostics", {}).get("errors", []),
+            "over_expected":   result.get("diagnostics", {}).get("over_expected", ""),
+            "trial_findings":  result.get("diagnostics", {}).get("trial_findings", []),
+        },
         "filename":            fname,
         "analyzed_at":         now.strftime("%Y-%m-%d %H:%M"),
         "session_id":          session_id,
@@ -755,6 +763,15 @@ NAV_ITEMS = {
 # covers slang and abbreviations but says nothing about modal/hedged phrasing.
 # Worth adding as Learning Module content; tracked in the backlog rather than
 # mislinked to §4.3 Slang, which is a different failure mode.
+# The graph engine numbers its aspects R1-R37. Where one covers the same WP4.4
+# variable as an earlier rule, it reuses that rule's training material.
+GRAPH_TO_RULE = {
+    "R1": "V1.2", "R2": "V1.1", "R3": "V5.1", "R4": "V5.1", "R5": "V2.1",
+    "R6": "V2.5", "R7": "V2.5", "R8": "V2.5", "R9": "V2.5", "R10": "V2.5",
+    "R11": "V2.5", "R15": "V3.1", "R16": "V2.7", "R17": "V4.3", "R18": "V4.3",
+    "R19": "V4.2", "R20": "V4.2", "R22": "V4.2", "R26": "V5.2", "R32": "V5.3",
+}
+
 RULE_TO_LEARNING_MODULE = {
     "V1.1": 1,     # 1.1 Opening Call Format -- exact match
     "V1.2": 2,     # 1.2 Station Identification -- Both Parties -- exact match
@@ -796,8 +813,7 @@ def render_sidebar():
         # ── Current session indicator ─────────────────────────────────────────
         ls = st.session_state.get("loaded_session")
         if ls:
-            cr  = ls["KPI_SUMMARY"]["compliance_rate"]
-            cr_col = "#2ecc71" if cr >= 85 else "#f39c12" if cr >= 70 else "#e74c3c"
+            cr, cr_col = _rate_label(ls["KPI_SUMMARY"]["compliance_rate"])
             html(
                 '<div style="margin:16px 0 8px;padding:12px 14px;border-radius:8px;'
                 'background:rgba(38,167,223,0.07);border:1px solid rgba(38,167,223,0.2);">'
@@ -809,7 +825,7 @@ def render_sidebar():
                 f'<div style="font-size:0.7rem;color:#7a8fa6;">'
                 f'{ls["session_id"]} &nbsp;&middot;&nbsp; {ls["analyzed_at"]}</div>'
                 f'<div style="font-size:0.82rem;font-weight:700;color:{cr_col};margin-top:6px;">'
-                f'Compliance: {cr}%</div>'
+                f'Compliance: {cr}</div>'
                 '</div>'
             )
             if st.button("✕  Clear Session", key="clear_session_btn",
@@ -840,8 +856,7 @@ def render_sidebar():
             # so a duplicate session_id (e.g. from a session saved before that
             # fix) degrades to two buttons instead of crashing the sidebar.
             for _hist_idx, rec in enumerate(history):    # already newest-first from disk
-                rec_cr     = rec["compliance_rate"]
-                rec_col    = "#2ecc71" if rec_cr >= 85 else "#f39c12" if rec_cr >= 70 else "#e74c3c"
+                rec_cr, rec_col = _rate_label(rec["compliance_rate"])
                 is_current = ls and ls["session_id"] == rec["session_id"]
                 border_col = "rgba(38,167,223,0.45)" if is_current else "rgba(255,255,255,0.07)"
                 bg_col     = "rgba(38,167,223,0.07)"  if is_current else "rgba(255,255,255,0.025)"
@@ -853,7 +868,7 @@ def render_sidebar():
                     f'<span style="font-size:0.72rem;color:#c8d6e5;font-weight:600;">'
                     f'{rec["session_id"]}</span>'
                     f'<span style="font-size:0.72rem;font-weight:700;color:{rec_col};">'
-                    f'{rec_cr}%</span>'
+                    f'{rec_cr}</span>'
                     f'</div>'
                     f'<div style="font-size:0.65rem;color:#4a6480;margin-top:2px;'
                     f'white-space:nowrap;overflow:hidden;text-overflow:ellipsis;">'
@@ -1020,8 +1035,8 @@ def render_mobile_nav(current_page: str):
     ls = st.session_state.get("loaded_session")
     with st.expander("⚙️  Session & account", expanded=False):
         if ls:
-            _cr = ls["KPI_SUMMARY"]["compliance_rate"]
-            st.caption(f'Loaded: **{ls["filename"]}** · {ls["session_id"]} · {_cr}%')
+            _cr, _ = _rate_label(ls["KPI_SUMMARY"]["compliance_rate"])
+            st.caption(f'Loaded: **{ls["filename"]}** · {ls["session_id"]} · {_cr}')
             if st.button("✕  Clear Session", key="mobile_clear_session",
                          use_container_width=True):
                 st.session_state.loaded_session = None
@@ -1038,7 +1053,7 @@ def render_mobile_nav(current_page: str):
             for _i, rec in enumerate(history[:8]):
                 _is_cur = bool(ls and ls["session_id"] == rec["session_id"])
                 if st.button(
-                    f'{"✓" if _is_cur else "↩"}  {rec["session_id"]} · {rec["compliance_rate"]}%',
+                    f'{"✓" if _is_cur else "↩"}  {rec["session_id"]} · {_rate_label(rec["compliance_rate"])[0]}',
                     key=f'mobile_hist_{rec["session_id"]}_{_i}',
                     disabled=_is_cur,
                     use_container_width=True,
@@ -1053,6 +1068,13 @@ def render_mobile_nav(current_page: str):
 # ═════════════════════════════════════════════════════════════════════════════
 # HELPERS
 # ═════════════════════════════════════════════════════════════════════════════
+def _rate_label(rate):
+    """(text, colour) for a compliance rate; None means the session escalated."""
+    if rate is None:
+        return "Escalated", "#e74c3c"
+    return f"{rate}%", ("#2ecc71" if rate >= 85 else "#f39c12" if rate >= 70 else "#e74c3c")
+
+
 def kpi_card(icon, label, value, delta, delta_dir, style_class):
     return (
         f'<div class="kpi-card {style_class}">'
@@ -1131,13 +1153,32 @@ def _render_session_report_this_session():
     # misleading. The check-level rate genuinely does not exist for these
     # sessions, so say so and show no number at all.
     _is_legacy = not k.get("checks_run")
+    _escalated = k.get("scoring_status") == "escalated"
+    _alerts    = (st.session_state.get("loaded_session") or {}).get("ALERTS", [])
+    if _escalated:
+        import html as _html
+        _items = "".join(
+            '<div style="padding:10px 0;border-top:1px solid rgba(231,76,60,0.25);">'
+            f'<b style="color:#e8edf5;">{_html.escape(a["aspect"])} ({a["aspect_id"]})</b>'
+            f'<span style="color:#94a3b8;"> &middot; {_html.escape(a["speaker"])}'
+            f' &middot; {_html.escape(a["time"] or "Turn " + str(a["utterance_id"]))}</span>'
+            f'<div style="color:#c8d6e5;margin-top:4px;">&ldquo;{_html.escape(a["utterance"])}&rdquo;</div>'
+            '</div>' for a in _alerts)
+        html('<div class="content-card" style="border-left:4px solid #e74c3c;">'
+             '<div style="font-size:1rem;font-weight:700;color:#e74c3c;margin-bottom:6px;">'
+             '&#128680; Escalated to the instructor: this session was not scored</div>'
+             '<div style="font-size:0.85rem;color:#94a3b8;margin-bottom:10px;">'
+             'A critical communication error was found, so no compliance rate is given. '
+             'Review the transmission below first.</div>'
+             + _items + '</div>')
 
     kpis = "".join([
         kpi_card("🎯", "Compliance Rate",
-                 "—" if _is_legacy else f"{k['compliance_rate']}%",
+                 "—" if _is_legacy or _escalated else f"{k['compliance_rate']}%",
                  ("not recorded for this session — re-analyse to compute"
-                  if _is_legacy else f"&#9650; {k['compliance_delta']}"),
-                 "neutral" if _is_legacy else k["compliance_dir"], "accent"),
+                  if _is_legacy else "not scored: escalated" if _escalated
+                  else k["compliance_delta"]),
+                 "neutral" if _is_legacy or _escalated else k["compliance_dir"], "accent"),
         kpi_card("✅", "Clean Turns",
                  k.get("clean_turns", "—"),
                  k.get("clean_turns_delta", "turns with no deviation"),
@@ -1156,6 +1197,23 @@ def _render_session_report_this_session():
                  k["domains_delta"], k["domains_dir"], "success"),
     ])
     html(f'<div class="kpi-grid">{kpis}</div>')
+
+    _engine = (st.session_state.get("loaded_session") or {}).get("ENGINE") or {}
+    if _engine.get("not_evaluable"):
+        with st.expander(f'What was not evaluated ({len(_engine["not_evaluable"])} aspects'
+                         + (f', {k["checks_errored"]} failed checks' if k.get("checks_errored") else "")
+                         + ')'):
+            st.caption("These are left out of every rate. They count neither as passed nor as failed.")
+            for _aid, _why in _engine["not_evaluable"].items():
+                st.markdown(f"- **{_aid}** {_why}")
+            if _engine.get("trial_findings"):
+                st.markdown("**On trial: possible findings, not scored**")
+                st.dataframe(pd.DataFrame([
+                    {"Aspect": f'{t["aspect"]} ({t["aspect_id"]})', "Speaker": t["speaker"],
+                     "Time": t["time"] or f'Turn {t["utterance_id"]}', "What was said": t["utterance"]}
+                    for t in _engine["trial_findings"]]), hide_index=True, use_container_width=True)
+            st.caption(f'{_engine["name"]} {_engine["version"]} · '
+                       f'critical list: {_engine["critical_policy"]}')
 
     html('<div class="content-card"><div class="content-card-title">Session Timeline</div>')
     # "Context" = a turn excluded from scoring by the speaker filter. It needs
@@ -1370,6 +1428,21 @@ def _render_session_report_this_session():
     html("</div>")
 
 
+def _operator_trend(loaded):
+    """This operator's stored sessions, oldest first, as three trend lists.
+
+    Only sessions scored by the same engine version and critical list are used:
+    a line across two rule sets would show the software changing, not the person."""
+    same = lambda p: (p.get("ENGINE", {}).get("version"), p.get("ENGINE", {}).get("critical_policy"),
+                      p.get("ENGINE", {}).get("over_expected"))
+    sessions = [p for p in session_store.load_operator_sessions(loaded["SESSION_META"]["operator"])
+                if same(p) == same(loaded)]
+    if not any(p["session_id"] == loaded["session_id"] for p in sessions):
+        sessions.append(loaded)
+    return tuple([p[key][-1] for p in sessions]
+                 for key in ("SESSION_TREND", "THEME_TREND", "DOMAIN_TREND"))
+
+
 def _render_session_report_trend():
     """Longitudinal sub-view of Session Report.
 
@@ -1384,44 +1457,62 @@ def _render_session_report_trend():
     trend chart the user can toggle between instead of viewing both a radar
     and a grouped bar chart back to back.
     """
-    SESSION_TREND = _get_sd("SESSION_TREND")
-    THEME_TREND   = _get_sd("THEME_TREND")
-    DOMAIN_TREND  = _get_sd("DOMAIN_TREND")
-    SCORECARD     = _get_sd("SCORECARD")
-    THEME_SCORES  = _get_sd("THEME_SCORES")
+    loaded = st.session_state.get("loaded_session")
+    if loaded:
+        SESSION_TREND, THEME_TREND, DOMAIN_TREND = _operator_trend(loaded)
+        operator = loaded["SESSION_META"]["operator"]
+    else:
+        SESSION_TREND = _SAMPLE_SESSION_TREND
+        THEME_TREND   = _SAMPLE_THEME_TREND
+        DOMAIN_TREND  = _SAMPLE_DOMAIN_TREND
+        operator      = _SAMPLE_SCORECARD["operator"]
 
     html("""<div class="page-section-header">
         <div class="section-heading">&#128200; Trend</div>
         <div class="section-subtext">Longitudinal compliance trend across sessions for this operator.</div>
     </div>""")
+    if not loaded:
+        st.info("Demo data. Load or upload a session to see a real operator's trend.")
 
     with st.container():
         st.markdown('<div class="page-container">', unsafe_allow_html=True)
 
-        sc = SCORECARD
-        delta_pct   = sc["overall_compliance"] - sc["prev_compliance"]
-        delta_sign  = "+" if delta_pct >= 0 else ""
-        trend_icon  = "▲" if delta_pct >= 0 else "▼"
-        trend_color = "#2ecc71" if delta_pct >= 0 else "#e74c3c"
+        # Escalated sessions carry no rate, so the change is measured between
+        # the two most recent SCORED ones.
+        rates     = [e["compliance"] for e in SESSION_TREND if e["compliance"] is not None]
+        escalated = len(SESSION_TREND) - len(rates)
+        current   = SESSION_TREND[-1]["compliance"]
+        if current is None:
+            headline, change = "Escalated", "latest session was not scored"
+            trend_color = "#e74c3c"
+        else:
+            headline = f"{current:.1f}%"
+            if len(rates) > 1:
+                delta = rates[-1] - rates[-2]
+                change = f'{"▲ +" if delta >= 0 else "▼ "}{delta:.1f} points vs previous scored session'
+                trend_color = "#2ecc71" if delta >= 0 else "#e74c3c"
+            else:
+                change, trend_color = "first scored session, nothing to compare yet", "#7a8fa6"
 
         html(
             f'<div class="content-card" style="margin:0 36px 20px;">'
-            f'<div style="font-size:0.7rem;color:#7a8fa6;text-transform:uppercase;letter-spacing:0.8px;margin-bottom:4px;">{sc["operator"]}</div>'
+            f'<div style="font-size:0.7rem;color:#7a8fa6;text-transform:uppercase;letter-spacing:0.8px;margin-bottom:4px;">{operator}</div>'
             f'<div style="display:flex;align-items:baseline;gap:14px;flex-wrap:wrap;">'
-            f'<div style="font-size:2.4rem;font-weight:800;color:#ffffff;line-height:1;">'
-            f'{sc["overall_compliance"]:.1f}<span style="font-size:1.1rem;color:#7a8fa6;">%</span></div>'
-            f'<div style="font-size:0.85rem;color:{trend_color};">'
-            f'{trend_icon} {delta_sign}{delta_pct:.1f}% vs previous session</div>'
+            f'<div style="font-size:2.4rem;font-weight:800;color:#ffffff;line-height:1;">{headline}</div>'
+            f'<div style="font-size:0.85rem;color:{trend_color};">{change}</div>'
             f'</div>'
             f'<div style="font-size:0.75rem;color:#4a6480;margin-top:4px;">'
-            f'{sc["sessions_total"]} sessions total &nbsp;&middot;&nbsp; {sc["sessions_this_month"]} this month</div>'
-            f'</div>'
+            f'{len(SESSION_TREND)} session{"s" if len(SESSION_TREND) != 1 else ""} under this engine version'
+            + (f' &nbsp;&middot;&nbsp; {escalated} escalated' if escalated else '') +
+            '</div></div>'
         )
 
         df_trend = pd.DataFrame(SESSION_TREND)
         fig_trend = go.Figure()
         fig_trend.add_trace(go.Scatter(
-            x=df_trend["date"], y=df_trend["compliance"],
+            # Two sessions on one day are two points, so the axis is per session.
+            x=[f'{d}<br>{n}' for d, n in zip(df_trend["date"], df_trend["session"])],
+            y=df_trend["compliance"],
             mode="lines+markers",
             line=dict(color="#26a7df", width=2.5),
             marker=dict(size=8, color="#26a7df",
@@ -1461,28 +1552,23 @@ def _render_session_report_trend():
         )
 
         if view_by == "Theme":
-            themes    = list(THEME_SCORES.keys())
-            curr_vals = [THEME_TREND[-1].get(t, 100) for t in themes]
-            prev_vals = [THEME_TREND[-2].get(t, 100) for t in themes]
-            curr_c = curr_vals + [curr_vals[0]]
-            prev_c = prev_vals + [prev_vals[0]]
-            themes_c = themes + [themes[0]]
-
+            # Only sessions that were scored have theme scores to draw.
+            drawn = [e for e in THEME_TREND
+                     if any(v is not None for k, v in e.items() if k != "session")][-2:]
+            if not drawn:
+                st.info("No scored session to compare by theme yet.")
+            styles = [("Previous", "rgba(243,156,18,0.10)", "#f39c12", 1.5, "dot"),
+                      ("Latest scored", "rgba(38,167,223,0.15)", "#26a7df", 2, "solid")]
             fig_radar = go.Figure()
-            fig_radar.add_trace(go.Scatterpolar(
-                r=curr_c, theta=themes_c,
-                fill="toself",
-                fillcolor="rgba(38,167,223,0.15)",
-                line=dict(color="#26a7df", width=2),
-                name=f"Current ({THEME_TREND[-1]['session']})",
-            ))
-            fig_radar.add_trace(go.Scatterpolar(
-                r=prev_c, theta=themes_c,
-                fill="toself",
-                fillcolor="rgba(243,156,18,0.10)",
-                line=dict(color="#f39c12", width=1.5, dash="dot"),
-                name=f"Previous ({THEME_TREND[-2]['session']})",
-            ))
+            for entry, (label, fill, color, width, dash) in zip(drawn, styles[-len(drawn):] if drawn else []):
+                axes = [(t, v) for t, v in entry.items() if t != "session" and v is not None]
+                axes.append(axes[0])
+                fig_radar.add_trace(go.Scatterpolar(
+                    r=[v for _, v in axes], theta=[t for t, _ in axes],
+                    fill="toself", fillcolor=fill,
+                    line=dict(color=color, width=width, dash=dash),
+                    name=f"{label} ({entry['session']})",
+                ))
             fig_radar.update_layout(
                 title=dict(text="SMCP Theme Radar — Current vs Previous",
                            font=dict(size=13, color="#94a3b8"), x=0),
@@ -1692,7 +1778,8 @@ def _render_training_plan():
                 '</div></div></div>'
             )
 
-            lm_id = RULE_TO_LEARNING_MODULE.get(entry["variable_id"])
+            lm_id = RULE_TO_LEARNING_MODULE.get(
+                GRAPH_TO_RULE.get(entry["variable_id"], entry["variable_id"]))
             btn_col1, btn_col2, _spacer = st.columns([0.28, 0.28, 0.44])
             with btn_col1:
                 if lm_id is not None:
@@ -2268,6 +2355,9 @@ def _render_practice_body():
 # PAGE — UPLOAD SESSION
 # ═════════════════════════════════════════════════════════════════════════════
 
+AUDIO_TYPES = ("wav", "mp3", "m4a", "flac", "ogg")
+
+
 def _format_pill(label: str, color: str, tooltip: str) -> str:
     """Return an HTML pill badge for the file-type legend in the upload page."""
     return (
@@ -2295,9 +2385,9 @@ def _parse_uploaded_transcript(uploaded):
     logic.
 
     Returns a dict: fname, ext, rows, sheets, session_meta_raw, parse_error.
-    parse_error is None on success. ext in ("wav", "mp3") always returns empty
-    rows/sheets with parse_error=None — audio is an unimplemented feature, not
-    a parse failure, and callers branch on ext to say so.
+    parse_error is None on success. ext in AUDIO_TYPES always returns empty
+    rows/sheets with parse_error=None: a recording goes through
+    components/audio_panel.py instead, and callers branch on ext.
     """
     import io, csv
     import pandas as pd
@@ -2307,7 +2397,7 @@ def _parse_uploaded_transcript(uploaded):
     rows, parse_error, sheets = [], None, {}
     session_meta_raw = {}
 
-    if ext in ("wav", "mp3"):
+    if ext in AUDIO_TYPES:
         return {"fname": fname, "ext": ext, "rows": [], "sheets": {},
                 "session_meta_raw": {}, "parse_error": None}
 
@@ -2365,16 +2455,8 @@ def _parse_uploaded_transcript(uploaded):
             # _split_speaker_label — no headings, so everything lands in a
             # single "General" theme rather than being split into tabs.
             content = uploaded.read().decode("utf-8", errors="replace")
-            sheets = {}
-            for line in content.splitlines():
-                line = line.strip()
-                if not line:
-                    continue
-                speaker, utterance = _split_speaker_label(line)
-                row = {"utterance": utterance}
-                if speaker:
-                    row["speaker"] = speaker
-                sheets.setdefault("General", []).append(row)
+            parsed_rows = parse_transcript_text(content)
+            sheets = {"General": parsed_rows} if parsed_rows else {}
             rows = [dict(r, _theme=t) for t, rs in sheets.items() for r in rs]
 
     except Exception as e:
@@ -2445,6 +2527,16 @@ def _analyse_and_save_session(rows, sheets, score_speakers, id_standard, form_me
             "ts_sorted":   any(r["ts_sorted"]  for r in theme_results.values()),
             "theme_results": theme_results,
             "identification_standard": id_standard,
+            # One tab that escalates stops the score for the whole session.
+            "escalated":   any(r.get("escalated") for r in theme_results.values()),
+            "alerts":      [a for r in theme_results.values() for a in r.get("alerts", [])],
+            "engine":      next(iter(theme_results.values())).get("engine", ""),
+            "engine_version": next(iter(theme_results.values())).get("engine_version", ""),
+            "diagnostics": {
+                **next(iter(theme_results.values())).get("diagnostics", {}),
+                "errors": [e for r in theme_results.values()
+                           for e in r.get("diagnostics", {}).get("errors", [])],
+            },
             "speaker_filter": {
                 "active":  bool(score_speakers),
                 "roles":   list(score_speakers or []),
@@ -2465,6 +2557,10 @@ def _analyse_and_save_session(rows, sheets, score_speakers, id_standard, form_me
                 "compliance_rate":     round(clean_u / total_u * 100, 1) if total_u else 0,
                 "total_utterances":    total_u,
                 "context_utterances":  context_u,
+                "checks_not_evaluable": sum(r["kpi"].get("checks_not_evaluable", 0)
+                                            for r in theme_results.values()),
+                "checks_errored": sum(r["kpi"].get("checks_errored", 0)
+                                      for r in theme_results.values()),
                 "total_violations":    len(all_viols),
                 "critical_violations": sum(1 for v in all_viols if v["risk"] == "Critical"),
                 "high_violations":     sum(1 for v in all_viols if v["risk"] == "High"),
@@ -2478,6 +2574,10 @@ def _analyse_and_save_session(rows, sheets, score_speakers, id_standard, form_me
         result = analyse_utterances(rows, score_speakers=score_speakers,
                                     identification_standard=id_standard)
         result["theme_results"] = None
+
+    if result.get("escalated"):
+        for _rate in ("check_compliance_rate", "clean_turn_rate", "compliance_rate"):
+            result["kpi"][_rate] = None
 
     # A filter that matched nothing means the upload has no usable speaker
     # labels — not a silent VTS. Say so instead of presenting a rate computed
@@ -2535,11 +2635,11 @@ def page_upload_session():
     # A single file still gets the original one-file flow below, unchanged.
     uploaded_files = st.file_uploader(
         label="Upload transcript or audio",
-        type=["csv", "xlsx", "docx", "txt", "wav", "mp3"],
+        type=["csv", "xlsx", "docx", "txt", *AUDIO_TYPES],
         accept_multiple_files=True,
-        help="CSV / Excel / Word / Text: analysed immediately. WAV / MP3: accepted, "
-             "but audio transcription is Coming Soon. Select multiple files to "
-             "batch-analyse them as separate sessions.",
+        help="CSV / Excel / Word / Text: analysed immediately. Recordings: "
+             "transcribed first, for you to check before scoring. Select multiple "
+             "transcripts to batch-analyse them as separate sessions.",
         label_visibility="collapsed",
     )
 
@@ -2549,7 +2649,7 @@ def page_upload_session():
         _format_pill("XLSX",      "#26a7df", "Sheet 1: metadata  •  Sheets 2+: thematic exchanges") +
         _format_pill("DOCX",      "#9b59b6", "each paragraph = one utterance") +
         _format_pill("TXT",       "#f39c12", "each line = one utterance  •  optional \"SPEAKER:\" label") +
-        _format_pill("WAV / MP3 — Coming Soon", "#94a3b8", "audio transcription is not yet available") +
+        _format_pill("WAV / MP3 / M4A / FLAC / OGG", "#e67e22", "transcribed with speakers separated, then checked by you") +
         '</div>'
     )
 
@@ -2603,18 +2703,12 @@ def page_upload_session():
         parsed = _parse_uploaded_transcript(uploaded)
         fname, ext = parsed["fname"], parsed["ext"]
 
-        if ext in ("wav", "mp3"):
-            html('<div class="content-card" style="margin:0 36px 24px;border-left:4px solid #94a3b8;">'
-                 '<div style="font-size:0.95rem;font-weight:600;color:#94a3b8;margin-bottom:8px;">'
-                 '&#127908; Audio Transcription — Coming Soon</div>'
-                 '<div style="font-size:0.88rem;color:#c8d6e5;line-height:1.7;">'
-                 f'<b>{fname}</b> was received, but automatic transcription of WAV / MP3 files '
-                 '(speaker diarisation, SMCP intent tagging, and navigational priority scoring '
-                 'ahead of compliance analysis) is not wired up yet in this build.<br><br>'
-                 '<span style="color:#7a8fa6;">&#9432; For now, use a CSV, XLSX, DOCX, or TXT transcript '
-                 'of the same session instead.</span></div></div>')
-            st.markdown('</div>', unsafe_allow_html=True)
-            return
+        if ext in AUDIO_TYPES:
+            from components.audio_panel import render_audio_panel
+            parsed = render_audio_panel(uploaded)
+            if parsed is None:
+                st.markdown('</div>', unsafe_allow_html=True)
+                return
 
         rows, sheets = parsed["rows"], parsed["sheets"]
         session_meta_raw, parse_error = parsed["session_meta_raw"], parsed["parse_error"]
@@ -2739,6 +2833,8 @@ def page_upload_session():
                     "vts_only_scoring":        bool(score_speakers),
                     "language":     language,
                     "training_phase": training_phase,
+                    "source":       parsed.get("source", "transcript"),
+                    "asr":          parsed.get("asr"),
                 }
                 with st.spinner("Analysing session against SMCP variables…"):
                     session_data, warning = _analyse_and_save_session(
@@ -2767,9 +2863,9 @@ def page_upload_session():
     # this branch is what they were extracted for.
     # ═══════════════════════════════════════════════════════════════════════
     parsed_files = [_parse_uploaded_transcript(f) for f in uploaded_files]
-    audio_files  = [p for p in parsed_files if p["ext"] in ("wav", "mp3")]
-    error_files  = [p for p in parsed_files if p["ext"] not in ("wav", "mp3") and p["parse_error"]]
-    usable_files = [p for p in parsed_files if p["ext"] not in ("wav", "mp3") and not p["parse_error"]]
+    audio_files  = [p for p in parsed_files if p["ext"] in AUDIO_TYPES]
+    error_files  = [p for p in parsed_files if p["ext"] not in AUDIO_TYPES and p["parse_error"]]
+    usable_files = [p for p in parsed_files if p["ext"] not in AUDIO_TYPES and not p["parse_error"]]
 
     _n = len(uploaded_files)
     html(
@@ -2780,7 +2876,7 @@ def page_upload_session():
         '<div style="font-size:0.82rem;color:#7a8fa6;">'
         f'{len(usable_files)} ready to analyse'
         + (f' &middot; {len(error_files)} failed to parse' if error_files else '')
-        + (f' &middot; {len(audio_files)} audio (not yet supported)' if audio_files else '')
+        + (f' &middot; {len(audio_files)} recordings (one at a time)' if audio_files else '')
         + '. Each file below will be saved as its own session.</div></div>'
     )
 
@@ -2788,7 +2884,7 @@ def page_upload_session():
         _names = ", ".join(p["fname"] for p in audio_files)
         html('<div style="margin:0 36px 12px;padding:10px 14px;border-radius:8px;'
              'background:rgba(148,163,184,0.08);border:1px solid rgba(148,163,184,0.3);'
-             'color:#94a3b8;font-size:0.82rem;">&#127908; Skipped (audio not yet supported): '
+             'color:#94a3b8;font-size:0.82rem;">&#127908; Skipped. A recording needs its transcript checked, so upload each one on its own: '
              f'{_names}</div>')
 
     if error_files:
@@ -2957,8 +3053,7 @@ def page_upload_session():
                 cols[0].write(r["fname"])
                 cols[1].write(r["operator_id"])
                 if r["session_data"] is not None:
-                    _cr = r["session_data"]["KPI_SUMMARY"]["compliance_rate"]
-                    cols[2].write(f'{_cr}%')
+                    cols[2].write(_rate_label(r["session_data"]["KPI_SUMMARY"]["compliance_rate"])[0])
                     cols[3].write(("⚠️ " + r["warning"]) if r["warning"] else "✅ Saved")
                     if cols[4].button("View", key=f'batch_view_{r["fname"]}'):
                         st.session_state.loaded_session = r["session_data"]

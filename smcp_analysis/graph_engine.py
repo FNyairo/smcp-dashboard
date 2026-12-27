@@ -12,6 +12,7 @@ Rule bodies are otherwise as authored.
 
 import asyncio
 import re
+import time
 from abc import ABC, abstractmethod
 from typing import Callable, Dict, List, Optional, Tuple
 
@@ -126,8 +127,10 @@ _QUESTION_WORDS = re.compile(
     r"\b(what|where|when|why|who|whom|which|how|is|are|do|does|did|can|could|"
     r"will|would|shall|should|have|has)\b", re.IGNORECASE)
 
+# 2026-12-24: "dangerous goods" / "dangerous cargo" is a routine cargo question,
+# not a hazard being announced.
 _HAZARD_TERMS = re.compile(
-    r"\b(shallow|shoal|danger|dangerous|hazard|obstruction|obstacle|collision|"
+    r"\b(shallow|shoal|danger|dangerous(?!\s+(?:goods|cargo(?:es)?|substances?)\b)|hazard|obstruction|obstacle|collision|"
     r"aground|grounding|wreck|sunken|submerged|drifting|adrift|fire|explosion|"
     r"leak|spillage|restricted|prohibited|unsafe|risk|emergency|distress)\b",
     re.IGNORECASE)
@@ -162,7 +165,27 @@ def _is_warning_turn(turn: Turn, session: Session) -> bool:
     """R11 scope: does this turn communicate a hazard?"""
     if _MARKER_ANY.search(turn.content.upper()) and "WARNING" not in turn.content.upper():
         return False          # already carries a different, deliberate marker
+    if _in_own_distress(turn, session):
+        return False
     return bool(_HAZARD_TERMS.search(turn.content))
+
+
+_DISTRESS_CALL = re.compile(r"\b(?:mayday|pan[\s-]?pan)\b", re.IGNORECASE)
+
+
+def _in_own_distress(turn: Turn, session: Session) -> bool:
+    """Has this speaker called MAYDAY or PAN-PAN, here or earlier?
+
+    2026-12-24: "MAYDAY ... I am on fire" is the SMCP distress format. It has its
+    own proword; WARNING is for telling OTHERS about a hazard. A station passing
+    someone else's hazard on, without having called itself, is still in scope."""
+    for exchange in session.exchanges:
+        for t in exchange.turns:
+            if t.speaker_id == turn.speaker_id and _DISTRESS_CALL.search(t.content):
+                return True
+            if t is turn:
+                return False
+    return False
 
 
 def _is_request_turn(turn: Turn, session: Session) -> bool:
@@ -172,13 +195,47 @@ def _is_request_turn(turn: Turn, session: Session) -> bool:
     return bool(_REQUEST_TERMS.search(turn.content))
 
 
+# 2026-12-25: any contraction, straight or curly apostrophe. "won't" is R17's.
+# "'s" only after words where it can stand for "is"/"has", never a possessive.
+_CONTRACTIONS = (r"\b(?:(?!won)[a-z]+n['’]t|[a-z]+['’](?:re|ve|ll|m|d)|"
+                 r"(?:it|that|what|there|here|who|where|when|how|he|she|let)['’]s)\b")
+
+
+# 2026-12-25: subject matter of a VTS information service: pilot arrangements,
+# traffic, limits, aids to navigation, berths, weather. Written against the
+# human codes of the even-numbered corpus exchanges and checked once on the odd ones
+# (see versions/agreement-*.json). It reads topics, not intent.
+_INFORMATION_TOPIC = re.compile(r"""
+    \bpilot(?:age)?\b[^?]{0,40}\b(?:confirmed|arrival|on\ arrivals?|boarding\ time|ordered|underway|available)\b
+  | \bpilot\b[^.?]{0,20}\b(?:at\ )?\d{3,4}\b
+  | \b(?:half\ an\ hour|(?:30|three\ zero|thirty)\ minutes|three\ hours|\w+\ hours?)\b[^?]{0,40}\bbefore\b
+  | \b(?:traffic|speed\ limit|buoy|berth\ (?:is|will)|ice|visibility|wind|depth|dredging|construction
+        |missing|drifting|not\ lit)\b
+""", re.IGNORECASE | re.VERBOSE)
+
+
+def _is_information_turn(turn: Turn, session: Session) -> bool:
+    """R9 scope: a VTS station passing on navigational information. Vessels'
+    reports are not judged: there are no human codes to check that against."""
+    return turn.speaker_role == SpeakerRole.VTS and bool(_INFORMATION_TOPIC.search(turn.content))
+
+
+# On trial (2.3.0), never scored: advice that is worded as advice. "Anchor
+# further north" alone cannot be told from an instruction and is not caught.
+_ADVICE_WORDING = re.compile(
+    r"\b(?:(?:I|we)\s+(?:\w+\s+)?(?:recommend|advise|suggest)|(?:it is|it['’]s|would be)?\s*better to|"
+    r"you should|recommended|is advisable|you are advised)\b", re.IGNORECASE)
+
+
+def _is_advice_turn(turn: Turn, session: Session) -> bool:
+    return "?" not in turn.content and bool(_ADVICE_WORDING.search(turn.content))
+
+
 def _never(turn: Turn, session: Session) -> bool:
     """Guard for variables that cannot be scoped lexically.
 
-    R8 (Advice) and R9 (Information) are defined by INTENT, not by any surface
-    form: "there is a drifting object ahead" is INFORMATION, "anchor further
-    north" is ADVICE, and no regex separates either from a plain statement.
-    Rather than ship a guess, these nodes stay inert and are reported as
+    Some aspects are defined by INTENT, not by any surface form.
+    Rather than ship a guess, such a node stays inert and is reported as
     requiring the semantic layer. Registered, measurable, and honest about
     returning nothing — as opposed to the previous behaviour, which flagged
     every correctly-marked turn.
@@ -186,8 +243,18 @@ def _never(turn: Turn, session: Session) -> bool:
     return False
 
 
+_ACKNOWLEDGES = re.compile(
+    r"\b(?:received|understood|copied|copy|roger|ok|okay|noted|got it|all right|alright|"
+    r"wilco|very well)\b", re.IGNORECASE)
+
+
 def _is_bare_acknowledgement(turn: Turn, session: Session) -> bool:
-    """R30 scope: RECEIVED used alone, with no read-back content behind it."""
+    """R30 scope: a message acknowledged with no read-back content behind it.
+
+    2026-12-25: the turn must acknowledge something. "Thank you.", "Yes." or a
+    bare "67." answering a question were counted before, only for being short."""
+    if not _ACKNOWLEDGES.search(turn.content):
+        return False
     stripped = re.sub(r"\b(received|over|out)\b|[.,]", " ", turn.content, flags=re.IGNORECASE)
     return len(stripped.split()) < 3
 
@@ -664,7 +731,8 @@ class CompletenessNode(ExchangeRuleNode):
 class GraphEngine:
     """The main graph orchestrator that runs all nodes in parallel"""
     
-    def __init__(self):
+    def __init__(self, over_every_handover: bool = True):
+        self.over_every_handover = over_every_handover
         self.nodes: Dict[str, RuleNode] = {}
         self._register_all_nodes()
     
@@ -674,7 +742,7 @@ class GraphEngine:
         # THEME 1: Message Structure (4 rules)
         self.nodes["R1"] = StateAddresseeNode()
         self.nodes["R2"] = ThisIsNode()
-        self.nodes["R3"] = OverNode()
+        self.nodes["R3"] = OverNode(self.over_every_handover)
         self.nodes["R4"] = OutNode()
         
         # THEME 2: Message Markers (8 rules including INTENTION)
@@ -694,14 +762,14 @@ class GraphEngine:
         self.nodes["R8"] = LexicalRuleNode(
             "R8", "Advice", RiskTier.HIGH,
             RuleCategory.MESSAGE_MARKERS,
-            r"(?:^|\s)ADVICE\b", "ADVICE. [recommended action]",
-            violation_type="omission", applies_if=_never   # semantic; see _never
+            r"\bADVICE\b", "ADVICE. [recommended action]",
+            violation_type="omission", applies_if=_is_advice_turn
         )
         self.nodes["R9"] = LexicalRuleNode(
             "R9", "Information", RiskTier.ADVISORY,
             RuleCategory.MESSAGE_MARKERS,
-            r"(?:^|\s)INFORMATION\b", "INFORMATION. [factual information]",
-            violation_type="omission", applies_if=_never   # semantic; see _never
+            r"\bINFORMATION\b", "INFORMATION. [factual information]",
+            violation_type="omission", applies_if=_is_information_turn
         )
         self.nodes["R10"] = LexicalRuleNode(
             "R10", "Request", RiskTier.ADVISORY,
@@ -729,12 +797,12 @@ class GraphEngine:
         self.nodes["R17"] = LexicalRuleNode(
             "R17", "Won't", RiskTier.HIGH,
             RuleCategory.UNRECOMMENDED,
-            r"\bwon't\b", "will not"
+            r"\bwon['’]t\b", "will not"
         )
         self.nodes["R18"] = LexicalRuleNode(
             "R18", "Abbreviated forms", RiskTier.HIGH,
             RuleCategory.UNRECOMMENDED,
-            r"\b(?:can't|don't|didn't|i'm|you're|we're|that's)\b", "full form"
+            _CONTRACTIONS, "full form"
         )
         self.nodes["R19"] = LexicalRuleNode(
             "R19", "Roger", RiskTier.HIGH,
@@ -779,28 +847,36 @@ class GraphEngine:
         self.nodes["R35"] = ClarityNode()
         self.nodes["R36"] = CompletenessNode()
     
-    async def evaluate_session(self, session: Session) -> Dict[str, List[Violation]]:
-        """Run all nodes in parallel on all turns"""
+    async def evaluate_session(self, session: Session, serial: bool = False,
+                               timings: Optional[Dict[str, float]] = None) -> Dict[str, List[Violation]]:
+        """Run all nodes on all turns.
+
+        `serial` awaits them one by one instead of through asyncio.gather; the
+        findings are identical. `timings`, if given, collects seconds per node.
+        `errors` in the result lists every check that raised: such a check has
+        no outcome, so callers must not count it as passed.
+        """
+        errors: List[Dict[str, object]] = []
         all_violations: Dict[str, List[Violation]] = {
             "violations": [],
-            "escalated": False
+            "escalated": False,
+            "errors": errors,
         }
         
         # Collect all tasks
         tasks = []
         for turn in self._all_turns(session):
             for rule_id, node in self.nodes.items():
-                tasks.append(self._evaluate_node(node, turn, session))
+                tasks.append(self._evaluate_node(node, turn, session, errors, timings))
         
-        # Run all tasks in parallel
-        results = await asyncio.gather(*tasks, return_exceptions=True)
+        if serial:
+            results = [await task for task in tasks]
+        else:
+            results = await asyncio.gather(*tasks)
         
         # Collect violations and check for escalation
         critical_violations = []
         for result in results:
-            if isinstance(result, Exception):
-                # Log error but continue
-                continue
             if result:
                 for violation in result:
                     all_violations["violations"].append(violation)
@@ -814,14 +890,21 @@ class GraphEngine:
         
         return all_violations
     
-    async def _evaluate_node(self, node: RuleNode, turn: Turn, session: Session) -> List[Violation]:
-        """Evaluate a single node"""
+    async def _evaluate_node(self, node: RuleNode, turn: Turn, session: Session,
+                             errors: List[Dict[str, object]],
+                             timings: Optional[Dict[str, float]] = None) -> List[Violation]:
+        """Evaluate a single node; a node that raises is recorded, not hidden."""
+        start = time.perf_counter()
         try:
             return await node.evaluate(turn, session)
         except Exception as e:
-            # Log error but don't crash the whole graph
-            print(f"Error in rule {node.rule_id}: {e}")
+            errors.append({"rule_id": node.rule_id, "turn_id": turn.id,
+                           "error": f"{type(e).__name__}: {e}"})
             return []
+        finally:
+            if timings is not None:
+                timings[node.rule_id] = (timings.get(node.rule_id, 0.0)
+                                         + time.perf_counter() - start)
     
     def _all_turns(self, session: Session) -> List[Turn]:
         """Get all turns from all exchanges"""
@@ -1039,9 +1122,15 @@ class ThisIsNode(ExchangeRuleNode):
 # ============================================================================
 
 class OverNode(ExchangeRuleNode):
-    """Check if OVER is used when a reply is expected"""
+    """Check if OVER is used when a reply is expected.
+
+    2026-12-25 (2.3.0): with `every_handover`, any turn the other station
+    follows is a handover (WP4.4: "absent where a handover of transmission is
+    expected"), which is also how the corpus coders read it. Without it, only
+    questions, requests, instructions and opening calls count, as in 2.2.0."""
     
-    def __init__(self):
+    def __init__(self, every_handover: bool = True):
+        self.every_handover = every_handover
         super().__init__(
             rule_id="R3",
             variable_name="Over",
@@ -1055,7 +1144,8 @@ class OverNode(ExchangeRuleNode):
         violations = []
         
         # Check if this turn expects a reply
-        expects_reply = self._expects_reply(turn)
+        expects_reply = self._expects_reply(turn) or (
+            self.every_handover and self._is_handover(turn, session))
         
         if expects_reply:
             if not self.over_pattern.search(turn.content):
@@ -1093,6 +1183,16 @@ class OverNode(ExchangeRuleNode):
                 ))
         
         return violations
+    
+    @staticmethod
+    def _is_handover(turn: Turn, session: Session) -> bool:
+        """Does the other station speak next in this exchange?"""
+        exchange = session.get_exchange_by_turn(turn)
+        turns = exchange.turns if exchange else []
+        for here, after in zip(turns, turns[1:]):
+            if here is turn:
+                return after.speaker_id != turn.speaker_id
+        return False
     
     def _expects_reply(self, turn: Turn) -> bool:
         """Determine if this turn expects a reply"""
@@ -1141,9 +1241,7 @@ class OutNode(ExchangeRuleNode):
         
         # OUT should only be used on closing turns
         if turn.is_closing_turn:
-            # Check if the exchange is complete
-            exchange = session.get_exchange_by_turn(turn)
-            if exchange and exchange.is_complete:
+            if session.get_exchange_by_turn(turn):
                 # Check if OUT was used
                 if not self.out_pattern.search(turn.content):
                     # Check if OVER was used instead
@@ -1401,7 +1499,9 @@ class FormsOfPolitenessNode(LexicalRuleNode):
             "Forms of politeness",
             RiskTier.ADVISORY,
             RuleCategory.UNRECOMMENDED,
-            r"\b(?:please|thank you|thanks|good morning|good afternoon|good evening|hello)\b",
+            r"\b(?:please|thank you|thanks|good (?:morning|afternoon|evening|day|night|watch)|hello|"
+            r"welcome|have a (?:safe|good|nice|pleasant))\b"
+            r"|(?:^|[.!?]\s*)(?:morning|afternoon|evening)\s*(?=[.,!]|$)",
             "Use direct, concise phrasing without unnecessary politeness markers."
         )
 
@@ -1431,6 +1531,15 @@ class LocalLanguageNode(RuleNode):
 # NODE: ALPHABET (R31 - Lexical)
 # ============================================================================
 
+# 2026-12-25: standard abbreviations written letter by letter ("E T A", "E.T.A.").
+# R31 is about spelling call signs, waypoints and names, not these. Speech
+# recognition may write either form, so both must be judged the same.
+_ABBREVIATIONS = ("TCPA", "DGPS", "ECDIS", "SMCP", "MMSI", "ETA", "ETD", "VTS",
+                  "CPA", "UTC", "GPS", "AIS", "VHF", "IMO")
+_SPELT_ABBREVIATION = re.compile(
+    r"\b(?:" + "|".join(r"[ .]\s?".join(a) for a in _ABBREVIATIONS) + r")\b")
+
+
 class AlphabetNode(LexicalRuleNode):
     """Check for proper phonetic alphabet usage"""
     
@@ -1452,9 +1561,20 @@ class AlphabetNode(LexicalRuleNode):
     
     async def evaluate(self, turn: Turn, session: Session) -> List[Violation]:
         violations = []
+        text = _SPELT_ABBREVIATION.sub(
+            lambda m: re.sub(r"[ .]", "", m.group()), turn.content)
         
         # Find single letters that aren't in the phonetic alphabet
-        single_letters = re.findall(r'\b([A-Z])\b', turn.content)
+        # 2026-12-24: the X of "X-ray" is already phonetic, and a lone "I" is the
+        # pronoun. "I" counts as a spelled letter only beside another one.
+        # Text typed entirely in capitals is handled the same way.
+        single_letters = [
+            m.group(1) for m in re.finditer(r"\b([A-Z])\b(?!-?RAY\b)(?!')", text,
+                                            re.IGNORECASE)
+            if m.group(1).isupper() and (
+                m.group(1) != "I"
+                or re.search(r"\b[A-Z][ .-]+$", text[:m.start()])
+                or re.match(r"[ .-]+[A-Z]\b", text[m.end():]))]
         
         for letter in single_letters:
             if letter not in self.phonetic_alphabet:
@@ -1563,6 +1683,21 @@ class DigitsNode(LexicalRuleNode):
 # NODE: SIMPLE SENTENCES (R15 - Lexical/Clause detection)
 # ============================================================================
 
+_COURTESY_WORDS = re.compile(
+    r"\b(?:good|morning|afternoon|evening|day|night|hello|thank|thanks|you|you['’]re|very|much|"
+    r"welcome|sir|captain|yes|no|yeah|ok|okay|well|all|right|correct|that|is|that['’]s|received|"
+    r"understood|copied|copy|roger|over|out|this|station|vts|vessel|motor|mv|m/v|radio|please|"
+    + "|".join(m.value.lower() for m in MessageMarker) + r")\b", re.IGNORECASE)
+
+
+def _is_call_or_courtesy(sentence: str) -> bool:
+    """Nothing left once calls, greetings, acknowledgements and markers are taken
+    out. A name of one or two words ("MV Sea Star") still counts as a call."""
+    left = re.sub(r"[^\w\s/'’-]", " ", _COURTESY_WORDS.sub(" ", sentence)).split()
+    called = re.search(r"\b(?:vts|vessel|mv|m/v|station|radio|this is)\b", sentence, re.IGNORECASE)
+    return not left or bool(called and len(left) <= 2 and all(w[:1].isupper() for w in left))
+
+
 class SimpleSentencesNode(LexicalRuleNode):
     """Check for overly complex sentences (multiple clauses).
 
@@ -1603,16 +1738,18 @@ class SimpleSentencesNode(LexicalRuleNode):
     async def evaluate(self, turn: Turn, session: Session) -> List[Violation]:
         violations = []
 
-        # Count connectors
-        connectors = re.findall(
+        # 2026-12-25: the aspect is about a SENTENCE, so connectors are counted per
+        # sentence (the worst one), and full stops inside numbers do not split.
+        sentences = [c.strip() for c in re.split(r"[;!?]|\.(?!\d)", turn.content) if c.strip()]
+        connectors = max((re.findall(
             r"\b(?:and|but|or|because|so|although|while|whereas|if|when|since|as)\b",
-            turn.content,
-            re.IGNORECASE
-        )
+            c, re.IGNORECASE) for c in sentences), key=len, default=[])
 
         # Count punctuation-based clauses. Commas are punctuation inside the
         # SMCP calling format, not clause boundaries — see class docstring.
-        clauses = [c for c in re.split(r'[;.!?]', turn.content) if c.strip()]
+        # Calls, greetings and acknowledgements ("Vessel. Station VTS. Good
+        # morning.") carry no information of their own and are not counted.
+        clauses = [c for c in sentences if not _is_call_or_courtesy(c)]
         
         # Check message marker count (max 2 per IALA)
         markers = re.findall(
@@ -1697,21 +1834,20 @@ class SVONode(RuleNode):
 # NODE: FORMALITY (R33 - Manual)
 # ============================================================================
 
-class FormalityNode(RuleNode):
-    """Placeholder for formality detection (requires NLP)"""
+class FormalityNode(LexicalRuleNode):
+    """On trial (2.3.0), never scored: casual words. It hears vocabulary, not
+    tone. Politeness, "Roger" and "Copy that" belong to R22, R19 and R20."""
     
     def __init__(self):
         super().__init__(
             "R33",
             "Formality",
             RiskTier.ADVISORY,
-            RuleType.SEMANTIC,
-            RuleCategory.COMMUNICATION_STYLE
+            RuleCategory.COMMUNICATION_STYLE,
+            r"\b(?:ok|okay|yeah|yep|yup|nope|nah|hey|hi|bye|see you|no problem|no worries|"
+            r"guys|mate|buddy|cheers|gonna|wanna|gotta|kinda)\b",
+            "formal wording"
         )
-    
-    async def evaluate(self, turn: Turn, session: Session) -> List[Violation]:
-        # Placeholder - requires NLP formality scoring
-        return []
 
 
 # ============================================================================

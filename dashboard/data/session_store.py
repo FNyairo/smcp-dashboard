@@ -50,7 +50,14 @@ def _get_store() -> SessionStore:
         key = st.secrets.get("SUPABASE_KEY")
     except Exception:  # no secrets file — env vars / sqlite fallback still apply
         pass
-    return SessionStore(supabase_url=url, supabase_key=key)
+    store = SessionStore(supabase_url=url, supabase_key=key)
+    # 2026-12-27: with Supabase configured, its absence is an outage, not offline
+    # mode. Falling back to SQLite here used to open the dashboard with no login.
+    # An exception is not cached, so the next visit tries again.
+    if store.supabase_url and store.supabase_key and store.backend != "supabase":
+        print(f"[session_store] {store.notes}", file=sys.stderr)
+        raise StorageError("Supabase is configured but cannot be reached.")
+    return store
 
 
 def backend() -> str:
@@ -114,6 +121,22 @@ def save_session(session_data: dict) -> None:
         )
     except StorageError as exc:
         st.error(f"Session analysed but NOT saved: {exc}")
+
+
+def load_operator_sessions(operator: str, limit: int = 100) -> list[dict]:
+    """Every stored session of one operator, oldest first, for the trend view."""
+    access_token, _ = _auth_context()
+    try:
+        rows = _get_store().list_sessions(limit=limit, access_token=access_token,
+                                          include_payload=True)
+    except StorageError:
+        return []
+    # Rows arrive newest first; reversed so that sessions saved in the same
+    # minute (a batch upload) still come out in the order they were made.
+    mine = [r["payload"] for r in reversed(rows) if r.get("payload")
+            and r["payload"].get("SESSION_META", {}).get("operator") == operator]
+    return sorted(mine, key=lambda p: (str(p["SESSION_META"].get("date", "")),
+                                       p.get("analyzed_at", "")))
 
 
 def load_session(session_id: str) -> dict | None:

@@ -52,7 +52,7 @@ maritime-speech.zip
 *.jpg
 *.jpeg
 *.png
-"maritime_vhf_corpus_full.xlsx"
+maritime_vhf_corpus_full*.xlsx
 
 # ── Whole directories not needed by the app ───────────────────────────────────
 OUTPUTS/maritime-speech/
@@ -93,7 +93,15 @@ smcp_sessions.db
 # rule rather than an accident.
 scenarios/
 exchanges/
+Novia MET scenarios/
+Novia MSA exchanges/
+review_sheets/
 
 # ── Office lock files (reappear whenever a workbook/doc is open) ─────────────
 ~$*
 ~WRL*.tmp
+
+# ── Published separately or kept on this computer ────────────────────────────
+.venv-dashboard/
+webapp/
+versions/
